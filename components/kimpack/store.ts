@@ -1,0 +1,294 @@
+// Lightweight client-side persistence for the prototype (localStorage).
+// Real backend lands in the dev phase; this makes the save → list loop work.
+
+export type CapTier = { moq: string; price: number; net: number };
+export type CapRecord = {
+  id: string;
+  code: string;
+  customer: string;
+  type: string;
+  year: string;
+  quarter: string;
+  volume: string;
+  modified: string;
+  mode: string;
+  supplier: string;
+  waste: number;
+  tiers: CapTier[];
+  spec: Record<string, string>;
+};
+
+const KEY = "kimpack.cap.records";
+const EVT = "kimpack:cap-updated";
+const EMPTY: CapRecord[] = [];
+
+export function loadCapRecords(): CapRecord[] {
+  if (typeof window === "undefined") return EMPTY;
+  try {
+    return JSON.parse(window.localStorage.getItem(KEY) ?? "[]") as CapRecord[];
+  } catch {
+    return EMPTY;
+  }
+}
+
+function emit() {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(EVT));
+}
+
+export function saveCapRecord(rec: CapRecord) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(KEY, JSON.stringify([rec, ...loadCapRecords()]));
+  emit();
+}
+
+export function deleteCapRecord(id: string) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(KEY, JSON.stringify(loadCapRecords().filter((r) => r.id !== id)));
+  emit();
+}
+
+// useSyncExternalStore plumbing — cached snapshot so the ref is stable between reads
+let snapRaw: string | null = null;
+let snapCache: CapRecord[] = EMPTY;
+
+export function getCapSnapshot(): CapRecord[] {
+  if (typeof window === "undefined") return EMPTY;
+  const raw = window.localStorage.getItem(KEY) ?? "[]";
+  if (raw !== snapRaw) {
+    snapRaw = raw;
+    try {
+      snapCache = JSON.parse(raw) as CapRecord[];
+    } catch {
+      snapCache = EMPTY;
+    }
+  }
+  return snapCache;
+}
+
+export function getCapServerSnapshot(): CapRecord[] {
+  return EMPTY;
+}
+
+export function subscribeCap(cb: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener(EVT, cb);
+  window.addEventListener("storage", cb);
+  return () => {
+    window.removeEventListener(EVT, cb);
+    window.removeEventListener("storage", cb);
+  };
+}
+
+// ── Cap types per store — each type has prices per MOQ (auto-saved) ───────────
+export type CapTypeTier = { moq: string; price: string; category?: string; code?: string };
+// one supplier price entry per store: supplier + cap type + MOQ prices
+export type CapTypeEntry = {
+  id: string;
+  capType: string;
+  supplier?: string;
+  sourcing?: string; // CapSourceType: self | domestic | import | client
+  duty?: string;
+  ship?: string;
+  tiers: CapTypeTier[];
+};
+
+const CT_KEY = "kimpack.capTypes"; // blob: Record<store, CapTypeEntry[]>
+const CT_EVT = "kimpack:capTypes-updated";
+const EMPTY_CT: CapTypeEntry[] = [];
+let ctRaw: string | null = null;
+let ctBlob: Record<string, CapTypeEntry[]> = {};
+
+function readCtBlob(): Record<string, CapTypeEntry[]> {
+  if (typeof window === "undefined") return {};
+  const raw = window.localStorage.getItem(CT_KEY) ?? "{}";
+  if (raw !== ctRaw) {
+    ctRaw = raw;
+    try {
+      ctBlob = JSON.parse(raw) as Record<string, CapTypeEntry[]>;
+    } catch {
+      ctBlob = {};
+    }
+  }
+  return ctBlob;
+}
+
+export function getCapTypes(store: string): CapTypeEntry[] {
+  return readCtBlob()[store] ?? EMPTY_CT;
+}
+export function getCapTypesServer(): CapTypeEntry[] {
+  return EMPTY_CT;
+}
+
+const EMPTY_BLOB: Record<string, CapTypeEntry[]> = {};
+export function getCapTypesBlobSnapshot(): Record<string, CapTypeEntry[]> {
+  return readCtBlob();
+}
+export function getCapTypesBlobServer(): Record<string, CapTypeEntry[]> {
+  return EMPTY_BLOB;
+}
+export function setCapTypes(store: string, list: CapTypeEntry[]) {
+  if (typeof window === "undefined") return;
+  const blob = { ...readCtBlob(), [store]: list };
+  window.localStorage.setItem(CT_KEY, JSON.stringify(blob));
+  window.dispatchEvent(new Event(CT_EVT));
+}
+export function subscribeCapTypes(cb: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener(CT_EVT, cb);
+  window.addEventListener("storage", cb);
+  return () => {
+    window.removeEventListener(CT_EVT, cb);
+    window.removeEventListener("storage", cb);
+  };
+}
+export function newCtId(): string {
+  return `ct-${Date.now()}`;
+}
+
+export function addCapType(store: string, entry: CapTypeEntry) {
+  setCapTypes(store, [...getCapTypes(store), entry]);
+}
+export function deleteCapType(store: string, id: string) {
+  setCapTypes(store, getCapTypes(store).filter((e) => e.id !== id));
+}
+
+export function newCapId(): string {
+  return `cap-${Date.now()}`;
+}
+
+// ── Module B · Export — carton (box) supplier DB per store (mirror cap types) ─
+export type CartonTier = { grade?: string; code?: string; moq: string; price: string };
+export type CartonEntry = {
+  id: string;
+  supplier: string;
+  tiers: CartonTier[];
+};
+
+const BOX_KEY = "kimpack.cartonSuppliers"; // blob: Record<store, CartonEntry[]>
+const BOX_EVT = "kimpack:cartonSuppliers-updated";
+const EMPTY_BOX: CartonEntry[] = [];
+let boxRaw: string | null = null;
+let boxBlob: Record<string, CartonEntry[]> = {};
+
+function readBoxBlob(): Record<string, CartonEntry[]> {
+  if (typeof window === "undefined") return {};
+  const raw = window.localStorage.getItem(BOX_KEY) ?? "{}";
+  if (raw !== boxRaw) {
+    boxRaw = raw;
+    try {
+      boxBlob = JSON.parse(raw) as Record<string, CartonEntry[]>;
+    } catch {
+      boxBlob = {};
+    }
+  }
+  return boxBlob;
+}
+
+export function getCartonSuppliers(store: string): CartonEntry[] {
+  return readBoxBlob()[store] ?? EMPTY_BOX;
+}
+const EMPTY_BOX_BLOB: Record<string, CartonEntry[]> = {};
+export function getCartonBlobSnapshot(): Record<string, CartonEntry[]> {
+  return readBoxBlob();
+}
+export function getCartonBlobServer(): Record<string, CartonEntry[]> {
+  return EMPTY_BOX_BLOB;
+}
+export function setCartonSuppliers(store: string, list: CartonEntry[]) {
+  if (typeof window === "undefined") return;
+  const blob = { ...readBoxBlob(), [store]: list };
+  window.localStorage.setItem(BOX_KEY, JSON.stringify(blob));
+  window.dispatchEvent(new Event(BOX_EVT));
+}
+export function subscribeCartonSuppliers(cb: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener(BOX_EVT, cb);
+  window.addEventListener("storage", cb);
+  return () => {
+    window.removeEventListener(BOX_EVT, cb);
+    window.removeEventListener("storage", cb);
+  };
+}
+export function addCartonSupplier(store: string, entry: CartonEntry) {
+  setCartonSuppliers(store, [...getCartonSuppliers(store), entry]);
+}
+export function deleteCartonSupplier(store: string, id: string) {
+  setCartonSuppliers(store, getCartonSuppliers(store).filter((e) => e.id !== id));
+}
+
+// ── Module B · Export — saved export cost records (mirror cap records) ────────
+export type ExportRecord = {
+  id: string;
+  name: string;
+  customer: string;
+  year: string;
+  quarter: string;
+  incoterm: string; // label, e.g. "CIF"
+  freightType: string; // "เรือ" | "อากาศ"
+  destination: string;
+  modified: string;
+  total: number; // ฿ total export cost
+  perTube: number; // ฿/หลอด
+};
+
+const EXP_KEY = "kimpack.export.records";
+const EXP_EVT = "kimpack:export-updated";
+const EMPTY_EXP: ExportRecord[] = [];
+let expRaw: string | null = null;
+let expCache: ExportRecord[] = EMPTY_EXP;
+
+export function loadExportRecords(): ExportRecord[] {
+  if (typeof window === "undefined") return EMPTY_EXP;
+  try {
+    return JSON.parse(window.localStorage.getItem(EXP_KEY) ?? "[]") as ExportRecord[];
+  } catch {
+    return EMPTY_EXP;
+  }
+}
+export function saveExportRecord(rec: ExportRecord) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(EXP_KEY, JSON.stringify([rec, ...loadExportRecords()]));
+  window.dispatchEvent(new Event(EXP_EVT));
+}
+export function deleteExportRecord(id: string) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(EXP_KEY, JSON.stringify(loadExportRecords().filter((r) => r.id !== id)));
+  window.dispatchEvent(new Event(EXP_EVT));
+}
+export function getExportSnapshot(): ExportRecord[] {
+  if (typeof window === "undefined") return EMPTY_EXP;
+  const raw = window.localStorage.getItem(EXP_KEY) ?? "[]";
+  if (raw !== expRaw) {
+    expRaw = raw;
+    try {
+      expCache = JSON.parse(raw) as ExportRecord[];
+    } catch {
+      expCache = EMPTY_EXP;
+    }
+  }
+  return expCache;
+}
+export function getExportServerSnapshot(): ExportRecord[] {
+  return EMPTY_EXP;
+}
+export function subscribeExport(cb: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener(EXP_EVT, cb);
+  window.addEventListener("storage", cb);
+  return () => {
+    window.removeEventListener(EXP_EVT, cb);
+    window.removeEventListener("storage", cb);
+  };
+}
+export function newExportId(): string {
+  return `exp-${Date.now()}`;
+}
+export function newBoxId(): string {
+  return `box-${Date.now()}`;
+}
+
+export function timestampNow(): string {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} - ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}

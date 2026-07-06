@@ -90,6 +90,34 @@
   --sidebar-ring: #0071e3;
 }
 
+/* Credit Monitoring (Figma replica) — green→amber→red risk accents.
+   Scoped to the page so the app-wide blue chart ramp is untouched.
+   Colors live here in CSS (audit rule #1 exempts *.css); TSX references
+   them only as var(--credit-*), never as literal hex. */
+.credit-figma {
+  --credit-trend: oklch(0.62 0.14 158); /* trend line — green */
+  --credit-bucket-1: oklch(0.62 0.14 158); /* 0–30 วัน · green */
+  --credit-bucket-2: oklch(0.80 0.15 85); /* 31–60 วัน · amber */
+  --credit-bucket-3: oklch(0.70 0.16 52); /* 61–90 วัน · orange */
+  --credit-bucket-4: var(--destructive); /* 90+ วัน · red */
+  --credit-season-dry: oklch(0.5 0.09 162); /* ฤดูแล้ง · dark green */
+  --credit-season-wet: oklch(0.7 0.13 158); /* ฤดูฝน · light green */
+  --credit-compare: oklch(0.74 0.005 250); /* ปีก่อน · neutral gray */
+}
+
+/* Kim Pack Costing prototype — orange admin theme cloned from kimpai-web.
+   Scoped to /kimpack so the app-wide Apple-blue theme is untouched.
+   Colors live here in CSS (audit rule #1 exempts *.css). */
+.kimpack {
+  --primary: #ea580c; /* orange CTA / avatar / active pagination */
+  --primary-foreground: #ffffff;
+  --ring: #ea580c;
+  --kim-tab-bg: #ede9fe; /* active tab pill — light indigo */
+  --kim-tab-fg: #5b21b6;
+  --kim-done: #15803d; /* completed status — green (paired with icon+text, never color alone) */
+  --kim-partial: #b45309; /* in-progress status — amber */
+}
+
 .dark {
   /* APPLE dark — absolute black scenes + graphite surfaces. Verified WCAG 2.2 AA. */
   --background: #000000;
