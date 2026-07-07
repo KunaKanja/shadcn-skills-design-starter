@@ -287,6 +287,73 @@ export function newBoxId(): string {
   return `box-${Date.now()}`;
 }
 
+// ── Module D · Investment — saved investment records (mirror export records) ──
+export type InvestmentRecord = {
+  id: string;
+  name: string;
+  customer: string;
+  year: string;
+  quarter: string;
+  modified: string;
+  itemCount: number;
+  totalPrincipal: number; // ฿ total tooling/equipment cost
+  totalMonthly: number; // ฿ monthly amortised (sum PMT)
+  perUnit: number; // ฿/หลอด
+};
+
+const INV_KEY = "kimpack.investment.records";
+const INV_EVT = "kimpack:investment-updated";
+const EMPTY_INV: InvestmentRecord[] = [];
+let invRaw: string | null = null;
+let invCache: InvestmentRecord[] = EMPTY_INV;
+
+export function loadInvestmentRecords(): InvestmentRecord[] {
+  if (typeof window === "undefined") return EMPTY_INV;
+  try {
+    return JSON.parse(window.localStorage.getItem(INV_KEY) ?? "[]") as InvestmentRecord[];
+  } catch {
+    return EMPTY_INV;
+  }
+}
+export function saveInvestmentRecord(rec: InvestmentRecord) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(INV_KEY, JSON.stringify([rec, ...loadInvestmentRecords()]));
+  window.dispatchEvent(new Event(INV_EVT));
+}
+export function deleteInvestmentRecord(id: string) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(INV_KEY, JSON.stringify(loadInvestmentRecords().filter((r) => r.id !== id)));
+  window.dispatchEvent(new Event(INV_EVT));
+}
+export function getInvestmentSnapshot(): InvestmentRecord[] {
+  if (typeof window === "undefined") return EMPTY_INV;
+  const raw = window.localStorage.getItem(INV_KEY) ?? "[]";
+  if (raw !== invRaw) {
+    invRaw = raw;
+    try {
+      invCache = JSON.parse(raw) as InvestmentRecord[];
+    } catch {
+      invCache = EMPTY_INV;
+    }
+  }
+  return invCache;
+}
+export function getInvestmentServerSnapshot(): InvestmentRecord[] {
+  return EMPTY_INV;
+}
+export function subscribeInvestment(cb: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener(INV_EVT, cb);
+  window.addEventListener("storage", cb);
+  return () => {
+    window.removeEventListener(INV_EVT, cb);
+    window.removeEventListener("storage", cb);
+  };
+}
+export function newInvestId(): string {
+  return `inv-${Date.now()}`;
+}
+
 export function timestampNow(): string {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, "0");

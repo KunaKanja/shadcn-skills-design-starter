@@ -31,6 +31,7 @@ export const NAV = {
   ],
   phase2: [
     { label: "ต้นทุน Export", href: "/kimpack/export" },
+    { label: "การลงทุน (แม่พิมพ์/อุปกรณ์)", href: "/kimpack/investment" },
     { label: "สรุป & ปรับราคา", href: "/kimpack/summary" },
     { label: "เทียบราคา", href: "/kimpack/compare" },
   ],
@@ -887,6 +888,41 @@ export function buildQuotation(row: { name?: string; customer?: string; year?: s
     icisPct,
   };
 }
+
+// ── Phase 3 · Module D — Investment (tooling/equipment amortisation) ─────────
+// BR-D1/D2, BRU-11 — PMT-based amortisation → monthly cost per unit; multiple
+// items per order. The exact formula is a blocked dependency (BRD §8.3 #5 —
+// Kim Pack's Excel reference). We use the standard Excel PMT; the rate is a
+// placeholder until the reference file lands (must match their model at UAT).
+export const INVESTMENT_DEFAULT_RATE_PCT = 6; // annual %, placeholder
+export const INVESTMENT_TERMS = [12, 24, 36, 48, 60]; // amortisation period (months)
+
+export type InvestItem = { name: string; amount: number; termMonths: number; ratePct: number };
+
+// Excel PMT — monthly payment to amortise `principal` over `n` months at annual `ratePct`.
+export function pmt(principal: number, annualRatePct: number, n: number): number {
+  if (n <= 0) return 0;
+  const r = annualRatePct / 100 / 12;
+  if (r === 0) return principal / n;
+  return (principal * r) / (1 - Math.pow(1 + r, -n));
+}
+
+export type InvestBreakdown = {
+  rows: { item: InvestItem; monthly: number }[];
+  totalPrincipal: number;
+  totalMonthly: number; // sum of monthly PMT
+  perUnit: number; // totalMonthly ÷ monthly production volume (฿/หลอด)
+};
+
+export function computeInvestment(items: InvestItem[], monthlyVolume: number): InvestBreakdown {
+  const rows = items.map((item) => ({ item, monthly: pmt(item.amount, item.ratePct, item.termMonths) }));
+  const totalPrincipal = items.reduce((s, i) => s + i.amount, 0);
+  const totalMonthly = rows.reduce((s, r) => s + r.monthly, 0);
+  const perUnit = monthlyVolume > 0 ? totalMonthly / monthlyVolume : 0;
+  return { rows, totalPrincipal, totalMonthly, perUnit };
+}
+
+export const investmentCustomers = capCustomers;
 
 // Thai Buddhist date: "15 มิถุนายน 2569"
 const TH_MONTHS = [
