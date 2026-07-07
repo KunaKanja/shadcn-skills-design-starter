@@ -354,6 +354,64 @@ export function newInvestId(): string {
   return `inv-${Date.now()}`;
 }
 
+// ── Module E · Bidding — tender scenarios, stored separately from the base ────
+// BRU-8 — a scenario may never modify the standard price structure. Scenarios
+// are separate records linked to a structure by structureId.
+export type BidScenario = {
+  id: string;
+  structureId: string;
+  label: string;
+  adj: Record<string, number>; // ± % per component key
+  createdAt: string;
+};
+
+const BID_KEY = "kimpack.bid.scenarios";
+const BID_EVT = "kimpack:bid-updated";
+const EMPTY_BID: BidScenario[] = [];
+let bidRaw: string | null = null;
+let bidCache: BidScenario[] = EMPTY_BID;
+
+export function saveBidScenario(rec: BidScenario) {
+  if (typeof window === "undefined") return;
+  const all = JSON.parse(window.localStorage.getItem(BID_KEY) ?? "[]") as BidScenario[];
+  window.localStorage.setItem(BID_KEY, JSON.stringify([...all, rec]));
+  window.dispatchEvent(new Event(BID_EVT));
+}
+export function deleteBidScenario(id: string) {
+  if (typeof window === "undefined") return;
+  const all = JSON.parse(window.localStorage.getItem(BID_KEY) ?? "[]") as BidScenario[];
+  window.localStorage.setItem(BID_KEY, JSON.stringify(all.filter((s) => s.id !== id)));
+  window.dispatchEvent(new Event(BID_EVT));
+}
+export function getBidSnapshot(): BidScenario[] {
+  if (typeof window === "undefined") return EMPTY_BID;
+  const raw = window.localStorage.getItem(BID_KEY) ?? "[]";
+  if (raw !== bidRaw) {
+    bidRaw = raw;
+    try {
+      bidCache = JSON.parse(raw) as BidScenario[];
+    } catch {
+      bidCache = EMPTY_BID;
+    }
+  }
+  return bidCache;
+}
+export function getBidServerSnapshot(): BidScenario[] {
+  return EMPTY_BID;
+}
+export function subscribeBid(cb: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener(BID_EVT, cb);
+  window.addEventListener("storage", cb);
+  return () => {
+    window.removeEventListener(BID_EVT, cb);
+    window.removeEventListener("storage", cb);
+  };
+}
+export function newBidId(): string {
+  return `bid-${Date.now()}`;
+}
+
 export function timestampNow(): string {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, "0");

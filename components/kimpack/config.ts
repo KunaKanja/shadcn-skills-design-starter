@@ -34,6 +34,7 @@ export const NAV = {
     { label: "การลงทุน (แม่พิมพ์/อุปกรณ์)", href: "/kimpack/investment" },
     { label: "สรุป & ปรับราคา", href: "/kimpack/summary" },
     { label: "เทียบราคา", href: "/kimpack/compare" },
+    { label: "ประมูล/Tender (Bidding)", href: "/kimpack/bidding" },
   ],
   settingsVars: [
     { label: "ตัวแปรข้อมูลการพิมพ์", href: "/kimpack/settings/printing-parameters" },
