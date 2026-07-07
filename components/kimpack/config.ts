@@ -14,6 +14,7 @@ export type ListConfig = {
   columns: Column[];
   rows: Row[];
   empty?: string;
+  quotable?: boolean; // Module F — show "พิมพ์ใบเสนอราคา" in the row menu (price structure only)
 };
 export type FormField = { label: string; type: "text" | "select"; required?: boolean; placeholder?: string; options?: string[] };
 export type FormGroup = { title?: string; fields: FormField[] };
@@ -149,6 +150,7 @@ const LIST: Record<string, ListConfig> = {
   },
   price: {
     title: "โครงสร้างราคารวม",
+    quotable: true,
     filters: [
       { key: "customer", allLabel: "ทั้งหมด" },
       { key: "year", allLabel: "ปีทั้งหมด" },
@@ -764,3 +766,133 @@ export function computeExport(input: ExportInput): ExportBreakdown {
 }
 
 export const exportCustomers = capCustomers;
+
+// ── Phase 3 · Module F — Quotation output (general customers only · BRU-9) ────
+// Static content transcribed from Kim Pack's official quotation template
+// (ตัวอย่างใบเสนอราคาลูกค้าทั่วไป). Dynamic bits (customer, date, doc no, prices,
+// adjustment %) are composed from the selected price structure.
+export const QUOTATION_COMPANY = {
+  name: "บริษัท คิมแพ็ค จำกัด",
+  nameEn: "KIM PACK CO.,LTD.",
+  office:
+    "สำนักงาน: 1741 ถ.จันทน์ แขวงทุ่งมหาเมฆ เขตสาทร กรุงเทพ 10120 โทร: (662) 213-2351-60 Fax: (662) 678-3423",
+  branch:
+    "สาขาที่ออกใบกำกับภาษีคือ สาขาที่ 00001 เลขที่ 85/4 หมู่ที่ 1 ต.หอมศีล อ.บางปะกง จ.ฉะเชิงเทรา 24180 โทร.(038) 842758-63 Fax: (038) 570862-3",
+};
+
+export const QUOTATION_SUBJECT = "เสนอราคาหลอดลามิเนท";
+
+export const QUOTATION_INTRO =
+  "เนื่องมาจากสถานการณ์ราคาวัตถุดิบที่เพิ่มขึ้น ทางบริษัทฯ จึงมีความจำเป็นที่จะขอปรับราคาสินค้าสำหรับการส่งมอบในช่วงถัดไป ทั้งนี้ราคาอาจจะมีการเปลี่ยนแปลงตามการปรับขึ้น-ลงของวัตถุดิบ และหรือค่าใช้จ่ายอื่นๆ บริษัท คิมแพ็คฯ จึงขอเสนอราคาดังนี้";
+
+export const QUOTATION_MOQ_COLS = ["10K", "15K", "20K", "30K", "40K", "50K", "100K", "200K", "300K"];
+
+export const QUOTATION_TERMS: { label: string; value: string }[] = [
+  { label: "อาร์ตเวิร์ก", value: "ลูกค้าเป็นผู้จัดทำ" },
+  { label: "การส่งมอบ", value: "ระยะเวลาในการส่งมอบสินค้าภายใน 30 วัน หลังจากลูกค้าอนุมัติ" },
+  { label: "จำนวนสินค้าที่ส่งมอบ", value: "จำนวนส่งมอบ ( + 10% จาก PO)" },
+  { label: "เงื่อนไขการชำระเงิน", value: "ภายใน 60 วัน นับตั้งแต่วันส่งมอบสินค้า" },
+];
+
+export const QUOTATION_SIGNERS: { name: string; role: string }[] = [
+  { name: "สุมิตรา พยาเวช", role: "ผู้จัดทำราคา" },
+  { name: "ภูริภัส หงษ์สามารถ", role: "ฝ่ายขาย" },
+  { name: "จรีกุล แพงาม", role: "หัวหน้าฝ่ายขาย" },
+];
+
+export const QUOTATION_NOTES: string[] = [
+  "กรณีการสั่งซื้อไม่เป็นไปตามเงื่อนไขดังกล่าวข้างต้น ทางบริษัทฯ อาจมีการเปลี่ยนแปลงราคาอีกครั้ง",
+  "บริษัทขอสงวนสิทธิ์ในการเรียกชำระค่าสินค้าที่ยังคงค้างเป็นระยะเวลาเกิน 3 เดือนขึ้นไป นับตั้งแต่วันที่มีการส่งมอบสินค้าครั้งสุดท้ายของรอบระยะเวลาที่กำหนดข้างต้น",
+  "ในการ PROOF ครั้งแรก ทางบริษัทฯจะเป็นผู้รับผิดชอบในค่าใช้จ่าย แต่ถ้ามีการแก้ไขเปลี่ยนแปลงของทางท่าน บริษัทฯมีความจำเป็นที่จะขอคิดค่าใช้จ่ายเพิ่มเติมต่อการ PROOF 1 ครั้ง",
+  "กรณีที่ทางลูกค้ามีการเปลี่ยนแปลงสูตรของตัวยา หรือผลิตภัณฑ์ไปจากเดิม ควรจะมีการทดลอง (Stability Test) เพื่อดูปฏิกิริยาระหว่างน้ำยากับหลอดเป็นเวลา 6 เดือนก่อนนำไปใช้",
+  "ทางบริษัทฯ จะรับผิดชอบต่อความเสียหายของผลิตภัณฑ์ หากผลิตภัณฑ์ไม่สอดคล้องกับข้อกำหนดที่ตกลงกันเท่านั้น",
+  "การรับแจ้งสินค้ามีปัญหาคุณภาพกรุณาแจ้งกลับภายใน 1 เดือนหลังจากรับสินค้า หลังจากนั้นถือว่าลูกค้ายอมรับคุณภาพแล้ว",
+];
+
+// Prototype MOQ price curve — real per-MOQ pricing isn't in the data model yet,
+// so we spread the structure's per-tube total across the MOQ columns with a
+// simple volume-discount factor. Marked as ประมาณการ in the UI.
+const MOQ_FACTOR: Record<string, number> = {
+  "10K": 1.18, "15K": 1.12, "20K": 1.08, "30K": 1.04, "40K": 1.02,
+  "50K": 1.0, "100K": 0.95, "200K": 0.9, "300K": 0.86,
+};
+export function quotationMoqPrices(perTubeBase: number): { moq: string; price: number }[] {
+  return QUOTATION_MOQ_COLS.map((m) => ({ moq: m, price: perTubeBase * (MOQ_FACTOR[m] ?? 1) }));
+}
+
+export type QuotationData = {
+  docNo: string;
+  customer: string;
+  contact: string;
+  year: string;
+  quarter: string;
+  structureName: string;
+  perTubeBase: number;
+  tubeBase: number; // per-tube price excluding cap (หลอด)
+  capBase: number; // cap component (ฝา)
+  webSpec: string[]; // ชนิด WEB / งานพิมพ์ / ฝา
+  productSpec: string[]; // left column spec lines
+  remarks: string[]; // หมายเหตุ column
+  adjustments: { label: string; tube: number; cap: number }[]; // ICIS/manual overlay rows
+  icisPct: number; // BR-F2 / BRU-10 — shown when an adjustment exists
+};
+
+// Compose quotation data from a price row + its matching price structure (Module C).
+export function buildQuotation(row: { name?: string; customer?: string; year?: string | number; quarter?: string }): QuotationData {
+  const customer = String(row.customer ?? "-");
+  const quarter = String(row.quarter ?? "-");
+  const year = String(row.year ?? "-");
+  const struct = priceStructures.find((s) => s.customer === customer && s.quarter === quarter);
+  const perTubeBase = struct ? struct.groups.reduce((sum, g) => sum + groupBase(g), 0) : 4.5;
+  const capBase = struct ? groupBase(struct.groups.find((g) => g.key === "cap") ?? { key: "", label: "", children: [] }) : 1.9;
+  const tubeBase = perTubeBase - capBase;
+
+  const seed = struct ? adjustmentHistorySeed[struct.id] ?? [] : [];
+  const latest = seed[seed.length - 1];
+  const icisPct = latest?.icis ?? 0;
+  // tube = web+printing+tube components; cap = cap component (matches template's หลอด/ฝา split)
+  const adjTube = latest?.adj ? (latest.adj.printing ?? 0) + (latest.adj.web ?? 0) + (latest.adj.tube ?? 0) : 0;
+  const adjCap = latest?.adj ? latest.adj.cap ?? 0 : 0;
+
+  // deterministic 5-digit doc number from customer+quarter (name may be Thai)
+  const seq = String(
+    `${customer}${quarter}${year}`.split("").reduce((a, c) => a + c.charCodeAt(0), 0) % 100000,
+  ).padStart(5, "0");
+  return {
+    docNo: `KIM69/${seq}`,
+    customer,
+    contact: "คุณลูกค้า",
+    year,
+    quarter,
+    structureName: row.name && row.name !== "-" ? row.name : "โครงสร้างราคารวม",
+    perTubeBase,
+    tubeBase,
+    capBase,
+    webSpec: [
+      "PBL380 (LLDPE) EVOH 15 mc.",
+      "พิมพ์ 6 สี + Gloss Vanish / Digital Print",
+      "ต่อคอ Compression สีขาว",
+      "Flip Top Cap Dia.35 mm. สีขาว (KPL)",
+    ],
+    productSpec: [
+      "Tube+Cap Toothpaste 50 g",
+      "Dia.35mm. (113*121.71 mm.)",
+      "ราคาดังกล่าวรวมราคาฝาแล้ว",
+    ],
+    remarks: ["มี Seal foil ปากหลอด", "ไม่มี Shrink Cap", "ไม่มี insert"],
+    adjustments: [
+      { label: "ราคาช่วงสภาวะปกติ", tube: 0, cap: 0 },
+      { label: "หลังปรับราคา (overlay ปัจจุบัน)", tube: adjTube, cap: adjCap },
+    ],
+    icisPct,
+  };
+}
+
+// Thai Buddhist date: "15 มิถุนายน 2569"
+const TH_MONTHS = [
+  "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
+  "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม",
+];
+export function thaiDate(d: Date): string {
+  return `${d.getDate()} ${TH_MONTHS[d.getMonth()]} ${d.getFullYear() + 543}`;
+}

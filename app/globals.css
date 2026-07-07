@@ -118,6 +118,29 @@
   --kim-partial: #b45309; /* in-progress status — amber */
 }
 
+/* Module F — quotation print. Hide the app chrome and print the sheet only. */
+@media print {
+  .kimpack aside,
+  .kimpack header,
+  .no-print {
+    display: none !important;
+  }
+  .kimpack main {
+    padding: 0 !important;
+    background: #fff !important;
+  }
+  .kim-quote {
+    max-width: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+}
+
 .dark {
   /* APPLE dark — absolute black scenes + graphite surfaces. Verified WCAG 2.2 AA. */
   --background: #000000;
