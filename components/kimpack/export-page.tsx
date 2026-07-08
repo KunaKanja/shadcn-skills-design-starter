@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/table";
 import { baht } from "./config";
 import { CartonSuppliersTab } from "./carton-suppliers-tab";
+import { RowMenu } from "./row-menu";
 import {
   getExportSnapshot,
   getExportServerSnapshot,
@@ -83,9 +84,7 @@ function ExportRecordsTab() {
                   <TableCell className="text-right tabular-nums">{money(r.total)}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">{r.modified}</TableCell>
                   <TableCell className="text-right">
-                    <Button variant="ghost" size="icon" aria-label={`ลบ ${r.name}`} onClick={() => deleteExportRecord(r.id)}>
-                      <Trash2 className="size-4" />
-                    </Button>
+                    <RowMenu editHref={`/kimpack/export/new?edit=${r.id}`} copyHref={`/kimpack/export/new?copy=${r.id}`} onDelete={() => deleteExportRecord(r.id)} />
                   </TableCell>
                 </TableRow>
               ))

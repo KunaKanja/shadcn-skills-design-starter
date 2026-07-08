@@ -42,18 +42,17 @@ import {
   baht,
   type ExportComponent,
 } from "./config";
-import { RecordsSummary } from "./records-summary";
 import {
   getCartonBlobSnapshot,
   getCartonBlobServer,
   subscribeCartonSuppliers,
-  getExportSnapshot,
-  getExportServerSnapshot,
-  subscribeExport,
   saveExportRecord,
+  updateExportRecord,
+  getExportRecord,
   newExportId,
   timestampNow,
   type ExportRecord,
+  type ExportDraft,
 } from "./store";
 
 const money = (n: number) =>
@@ -112,33 +111,37 @@ function NumField({ label, value, onChange, placeholder = "0", suffix, optional 
 export function KimpackExportForm() {
   const router = useRouter();
   const sp = useSearchParams();
+  const editId = sp.get("edit") ?? undefined;
+  const copyId = sp.get("copy") ?? undefined;
+  const srcId = editId ?? copyId;
+  const editRec = srcId ? getExportRecord(srcId) : undefined;
+  const d = editRec?.draft;
   const ctx = { customer: sp.get("customer") ?? undefined, year: sp.get("year") ?? undefined, quarter: sp.get("quarter") ?? undefined };
-  const hasCtx = !!(ctx.customer || ctx.year || ctx.quarter);
+  const hasCtx = !srcId && !!(ctx.customer || ctx.year || ctx.quarter);
 
-  const savedRecords = useSyncExternalStore(subscribeExport, getExportSnapshot, getExportServerSnapshot);
   const boxBlob = useSyncExternalStore(subscribeCartonSuppliers, getCartonBlobSnapshot, getCartonBlobServer);
 
-  const [customer, setCustomer] = useState(ctx.customer ?? "");
-  const [year, setYear] = useState(ctx.year ?? "");
-  const [quarter, setQuarter] = useState(ctx.quarter ?? "");
-  const [name, setName] = useState("");
+  const [customer, setCustomer] = useState(d?.customer ?? ctx.customer ?? "");
+  const [year, setYear] = useState(d?.year ?? ctx.year ?? "");
+  const [quarter, setQuarter] = useState(d?.quarter ?? ctx.quarter ?? "");
+  const [name, setName] = useState(d?.name ?? "");
 
-  const [incoterm, setIncoterm] = useState(INCOTERMS[2].key); // default C&F
-  const [freightType, setFreightType] = useState<"sea" | "air">("sea");
-  const [port, setPort] = useState(FREIGHT_PORTS[0]);
-  const [destination, setDestination] = useState("");
-  const [currency, setCurrency] = useState("USD");
+  const [incoterm, setIncoterm] = useState(d?.incoterm ?? INCOTERMS[2].key); // default C&F
+  const [freightType, setFreightType] = useState<"sea" | "air">(d?.freightType ?? "sea");
+  const [port, setPort] = useState(d?.port ?? FREIGHT_PORTS[0]);
+  const [destination, setDestination] = useState(d?.destination ?? "");
+  const [currency, setCurrency] = useState(d?.currency ?? "USD");
 
-  const [moqTubes, setMoqTubes] = useState("");
-  const [tubesPerCarton, setTubesPerCarton] = useState("200");
-  const [cartonsPerPallet, setCartonsPerPallet] = useState("40");
-  const [goodsValue, setGoodsValue] = useState("");
-  const [inlandShipping, setInlandShipping] = useState("");
+  const [moqTubes, setMoqTubes] = useState(d?.moqTubes ?? "");
+  const [tubesPerCarton, setTubesPerCarton] = useState(d?.tubesPerCarton ?? "200");
+  const [cartonsPerPallet, setCartonsPerPallet] = useState(d?.cartonsPerPallet ?? "40");
+  const [goodsValue, setGoodsValue] = useState(d?.goodsValue ?? "");
+  const [inlandShipping, setInlandShipping] = useState(d?.inlandShipping ?? "");
 
-  const [cartonSupplierId, setCartonSupplierId] = useState("");
-  const [cartonMoq, setCartonMoq] = useState("");
-  const [palletKey, setPalletKey] = useState(PALLET_TYPES[0].key);
-  const [shrinkWrap, setShrinkWrap] = useState(false);
+  const [cartonSupplierId, setCartonSupplierId] = useState(d?.cartonSupplierId ?? "");
+  const [cartonMoq, setCartonMoq] = useState(d?.cartonMoq ?? "");
+  const [palletKey, setPalletKey] = useState(d?.palletKey ?? PALLET_TYPES[0].key);
+  const [shrinkWrap, setShrinkWrap] = useState(d?.shrinkWrap ?? false);
 
   const [saved, setSaved] = useState(false);
 
@@ -177,20 +180,30 @@ export function KimpackExportForm() {
   const canSave = !!(parseFloat(moqTubes) > 0 && cartonSupplierId && cartonMoq);
 
   function save() {
+    const effYear = (hasCtx ? ctx.year : year) || "-";
+    const effQuarter = (hasCtx ? ctx.quarter : quarter) || "-";
+    const draft: ExportDraft = {
+      customer: effCustomer, year: effYear === "-" ? "" : effYear, quarter: effQuarter === "-" ? "" : effQuarter, name,
+      incoterm, freightType, port, destination, currency,
+      moqTubes, tubesPerCarton, cartonsPerPallet, goodsValue, inlandShipping,
+      cartonSupplierId, cartonMoq, palletKey, shrinkWrap,
+    };
     const rec: ExportRecord = {
-      id: newExportId(),
+      id: editId ?? newExportId(),
       name: name || "-",
       customer: effCustomer || "-",
-      year: (hasCtx ? ctx.year : year) || "-",
-      quarter: (hasCtx ? ctx.quarter : quarter) || "-",
+      year: effYear,
+      quarter: effQuarter,
       incoterm: term.label,
       freightType: freightType === "sea" ? "เรือ" : "อากาศ",
       destination: destination || "-",
       modified: timestampNow(),
       total: Number(breakdown.total.toFixed(2)),
       perTube: Number(breakdown.perTube.toFixed(4)),
+      draft,
     };
-    saveExportRecord(rec);
+    if (editId) updateExportRecord(rec);
+    else saveExportRecord(rec);
     setSaved(true);
     router.push("/kimpack/export");
   }
@@ -209,32 +222,13 @@ export function KimpackExportForm() {
           <Button asChild variant="outline" size="icon" aria-label="ย้อนกลับ">
             <Link href="/kimpack/export"><ChevronLeft className="size-4" /></Link>
           </Button>
-          <h1 className="text-2xl font-semibold tracking-tight">ตั้งต้นทุน Export</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{editId ? "แก้ไขต้นทุน Export" : copyId ? "คัดลอกต้นทุน Export" : "ตั้งต้นทุน Export"}</h1>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" asChild><Link href="/kimpack/export">ยกเลิก</Link></Button>
           <Button onClick={save} disabled={saved || !canSave}>{saved ? "บันทึกแล้ว…" : "บันทึก"}</Button>
         </div>
       </div>
-
-      <RecordsSummary
-        title="ต้นทุน Export ที่บันทึกแล้ว"
-        columns={[
-          { key: "name", label: "ชื่อ" },
-          { key: "customer", label: "ลูกค้า" },
-          { key: "incoterm", label: "Incoterms" },
-          { key: "destination", label: "ปลายทาง" },
-          { key: "perTube", label: "฿/หลอด", align: "right" },
-        ]}
-        rows={savedRecords.map((r) => ({
-          name: r.name,
-          customer: r.customer,
-          incoterm: r.incoterm,
-          destination: r.destination,
-          perTube: baht(r.perTube),
-        }))}
-        emptyText="ยังไม่มีต้นทุน Export ที่บันทึก"
-      />
 
       {/* context — BR-G4 lock pattern */}
       <div className="rounded-xl border bg-card p-6">

@@ -24,7 +24,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { exportCustomers } from "./config";
-import { addCartonSupplier, newBoxId, type CartonTier } from "./store";
+import { addCartonSupplier, updateCartonSupplier, findCartonSupplier, newBoxId, type CartonTier } from "./store";
 
 const GRADE_OPTIONS = ["3-ply", "5-ply KA", "5-ply KI", "7-ply"];
 
@@ -32,22 +32,29 @@ export function CartonSupplierForm() {
   const router = useRouter();
   const sp = useSearchParams();
   const initialStore = exportCustomers.includes(sp.get("store") ?? "") ? (sp.get("store") as string) : exportCustomers[0];
+  const editId = sp.get("edit") ?? undefined;
+  const copyId = sp.get("copy") ?? undefined;
+  const editEntry = (editId ?? copyId) ? findCartonSupplier(initialStore, (editId ?? copyId) as string) : undefined;
 
   const [store, setStore] = useState(initialStore);
-  const [supplier, setSupplier] = useState("");
-  const [tiers, setTiers] = useState<CartonTier[]>([{ grade: "", code: "", moq: "", price: "" }]);
+  const [supplier, setSupplier] = useState(editEntry?.supplier ?? "");
+  const [tiers, setTiers] = useState<CartonTier[]>(
+    editEntry?.tiers.length ? editEntry.tiers.map((t) => ({ grade: t.grade ?? "", code: t.code ?? "", moq: t.moq, price: t.price })) : [{ grade: "", code: "", moq: "", price: "" }],
+  );
   const [saved, setSaved] = useState(false);
 
   const canSave = !!supplier && tiers.some((t) => t.moq && t.price);
 
   function save() {
-    addCartonSupplier(store, {
-      id: newBoxId(),
+    const entry = {
+      id: editId ?? newBoxId(),
       supplier,
       tiers: tiers
         .filter((t) => t.moq || t.price || t.code || t.grade)
         .map((t) => ({ grade: t.grade || undefined, code: t.code || undefined, moq: t.moq, price: t.price })),
-    });
+    };
+    if (editId) updateCartonSupplier(store, entry);
+    else addCartonSupplier(store, entry);
     setSaved(true);
     router.push("/kimpack/export?tab=carton");
   }
@@ -59,7 +66,7 @@ export function CartonSupplierForm() {
           <Button asChild variant="outline" size="icon" aria-label="ย้อนกลับ">
             <Link href="/kimpack/export?tab=carton"><ChevronLeft className="size-4" /></Link>
           </Button>
-          <h1 className="text-2xl font-semibold tracking-tight">ตั้งซัพพลายเออร์กล่อง</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{editId ? "แก้ไขซัพพลายเออร์กล่อง" : copyId ? "คัดลอกซัพพลายเออร์กล่อง" : "ตั้งซัพพลายเออร์กล่อง"}</h1>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" asChild><Link href="/kimpack/export?tab=carton">ยกเลิก</Link></Button>
@@ -71,7 +78,7 @@ export function CartonSupplierForm() {
         <div className="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-3">
           <div className="flex flex-col gap-1.5">
             <Label className="text-sm">ร้านค้า<span className="text-destructive"> *</span></Label>
-            <Select value={store} onValueChange={setStore}>
+            <Select value={store} onValueChange={setStore} disabled={!!editId}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 {exportCustomers.map((c) => (

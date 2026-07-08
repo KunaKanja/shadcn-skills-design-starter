@@ -3,16 +3,11 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, MoreVertical, Printer } from "lucide-react";
+import { ChevronLeft, ChevronRight, Printer } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import {
   Select,
   SelectContent,
@@ -29,6 +24,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { ListConfig } from "./config";
+import { RowMenu } from "./row-menu";
 
 const ALL = "__all__";
 
@@ -47,7 +43,16 @@ export function KimpackListPage({ config }: { config: ListConfig }) {
 
   const [tab, setTab] = useState(0);
   const [selected, setSelected] = useState<Record<string, string>>(initialFilters);
-  const rows = useMemo(() => config.rows ?? [], [config.rows]);
+  // Prototype delete — mock rows aren't persisted, so removal hides the row in-session.
+  const [hidden, setHidden] = useState<Set<number>>(() => new Set());
+
+  // active-tab overrides (e.g. tube "การตั้ง Add-on" has its own CTA + columns)
+  const view = config.tabViews?.[tab] ?? {};
+  const cols = view.columns ?? config.columns;
+  const cta = view.cta ?? config.cta;
+  const createHref = view.createHref ?? config.createHref;
+  const emptyText = view.empty ?? config.empty;
+  const rows = useMemo(() => view.rows ?? config.rows ?? [], [view.rows, config.rows]);
 
   // unique, non-empty options per filter key, derived from the data
   const optionsByKey = useMemo(() => {
@@ -65,13 +70,16 @@ export function KimpackListPage({ config }: { config: ListConfig }) {
 
   const filteredRows = useMemo(
     () =>
-      rows.filter((r) =>
-        config.filters.every((f) => {
-          const sel = selected[f.key];
-          return !sel || sel === ALL || String(r[f.key]) === sel;
-        }),
-      ),
-    [rows, config.filters, selected],
+      rows
+        .map((r, idx) => ({ r, idx }))
+        .filter(({ r, idx }) =>
+          !hidden.has(idx) &&
+          config.filters.every((f) => {
+            const sel = selected[f.key];
+            return !sel || sel === ALL || String(r[f.key]) === sel;
+          }),
+        ),
+    [rows, config.filters, selected, hidden],
   );
 
   return (
@@ -84,7 +92,7 @@ export function KimpackListPage({ config }: { config: ListConfig }) {
             <button
               key={t}
               type="button"
-              onClick={() => setTab(i)}
+              onClick={() => { setTab(i); setHidden(new Set()); }}
               className={cn(
                 "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
                 i !== tab && "text-muted-foreground hover:bg-muted",
@@ -129,9 +137,9 @@ export function KimpackListPage({ config }: { config: ListConfig }) {
               </Button>
             )}
         </div>
-        {config.cta && (
+        {cta && (
           <Button asChild>
-            <Link href={config.createHref ?? "#"}>{config.cta}</Link>
+            <Link href={createHref ?? "#"}>{cta}</Link>
           </Button>
         )}
       </div>
@@ -140,7 +148,7 @@ export function KimpackListPage({ config }: { config: ListConfig }) {
         <Table>
           <TableHeader>
             <TableRow>
-              {config.columns.map((c) => (
+              {cols.map((c) => (
                 <TableHead key={c.key} className={cn(c.align === "right" && "text-right")}>
                   {c.label}
                 </TableHead>
@@ -152,16 +160,16 @@ export function KimpackListPage({ config }: { config: ListConfig }) {
             {filteredRows.length === 0 ? (
               <TableRow>
                 <TableCell
-                  colSpan={config.columns.length + 1}
+                  colSpan={cols.length + 1}
                   className="h-28 text-center text-muted-foreground"
                 >
-                  {rows.length === 0 ? (config.empty ?? "ไม่พบข้อมูล") : "ไม่พบข้อมูลตามตัวกรอง"}
+                  {rows.length === 0 ? (emptyText ?? "ไม่พบข้อมูล") : "ไม่พบข้อมูลตามตัวกรอง"}
                 </TableCell>
               </TableRow>
             ) : (
-              filteredRows.map((r, i) => (
-                <TableRow key={i}>
-                  {config.columns.map((c) => (
+              filteredRows.map(({ r, idx }) => (
+                <TableRow key={idx}>
+                  {cols.map((c) => (
                     <TableCell
                       key={c.key}
                       className={cn(
@@ -173,14 +181,36 @@ export function KimpackListPage({ config }: { config: ListConfig }) {
                     </TableCell>
                   ))}
                   <TableCell className="text-right">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" aria-label="ตัวเลือก">
-                          <MoreVertical className="size-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        {config.quotable ? (
+                    <RowMenu
+                      editHref={
+                        createHref
+                          ? `${createHref}?${new URLSearchParams({
+                              edit: "1",
+                              name: String(r.name ?? ""),
+                              customer: String(r.customer ?? ""),
+                              type: String(r.type ?? ""),
+                              year: String(r.year ?? ""),
+                              quarter: String(r.quarter ?? ""),
+                              volume: String(r.volume ?? ""),
+                            }).toString()}`
+                          : undefined
+                      }
+                      copyHref={
+                        createHref
+                          ? `${createHref}?${new URLSearchParams({
+                              copy: "1",
+                              name: String(r.name ?? ""),
+                              customer: String(r.customer ?? ""),
+                              type: String(r.type ?? ""),
+                              year: String(r.year ?? ""),
+                              quarter: String(r.quarter ?? ""),
+                              volume: String(r.volume ?? ""),
+                            }).toString()}`
+                          : undefined
+                      }
+                      onDelete={() => setHidden((prev) => new Set(prev).add(idx))}
+                      extra={
+                        config.quotable ? (
                           // BRU-9 — quotation document is for general customers only
                           String(r.type) === "ลูกค้าพิเศษ" ? (
                             <DropdownMenuItem disabled>
@@ -202,11 +232,9 @@ export function KimpackListPage({ config }: { config: ListConfig }) {
                               </Link>
                             </DropdownMenuItem>
                           )
-                        ) : (
-                          <DropdownMenuItem disabled>ไม่มีตัวเลือก</DropdownMenuItem>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                        ) : undefined
+                      }
+                    />
                   </TableCell>
                 </TableRow>
               ))

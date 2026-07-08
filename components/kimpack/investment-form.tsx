@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, Lock, Plus, TrendingUp, Trash2 } from "lucide-react";
@@ -32,15 +32,14 @@ import {
   baht,
   type InvestItem,
 } from "./config";
-import { RecordsSummary } from "./records-summary";
 import {
-  getInvestmentSnapshot,
-  getInvestmentServerSnapshot,
-  subscribeInvestment,
   saveInvestmentRecord,
+  updateInvestmentRecord,
+  getInvestmentRecord,
   newInvestId,
   timestampNow,
   type InvestmentRecord,
+  type InvestDraft,
 } from "./store";
 
 const money = (n: number) =>
@@ -85,16 +84,20 @@ function SelectField({ label, options, value, onChange, optional }: {
 export function KimpackInvestmentForm() {
   const router = useRouter();
   const sp = useSearchParams();
+  const editId = sp.get("edit") ?? undefined;
+  const copyId = sp.get("copy") ?? undefined;
+  const srcId = editId ?? copyId;
+  const editRec = srcId ? getInvestmentRecord(srcId) : undefined;
+  const d = editRec?.draft;
   const ctx = { customer: sp.get("customer") ?? undefined, year: sp.get("year") ?? undefined, quarter: sp.get("quarter") ?? undefined };
-  const hasCtx = !!(ctx.customer || ctx.year || ctx.quarter);
-  const savedRecords = useSyncExternalStore(subscribeInvestment, getInvestmentSnapshot, getInvestmentServerSnapshot);
+  const hasCtx = !srcId && !!(ctx.customer || ctx.year || ctx.quarter);
 
-  const [customer, setCustomer] = useState(ctx.customer ?? "");
-  const [year, setYear] = useState(ctx.year ?? "");
-  const [quarter, setQuarter] = useState(ctx.quarter ?? "");
-  const [name, setName] = useState("");
-  const [monthlyVolume, setMonthlyVolume] = useState("");
-  const [rows, setRows] = useState<Row[]>([makeRow()]);
+  const [customer, setCustomer] = useState(d?.customer ?? ctx.customer ?? "");
+  const [year, setYear] = useState(d?.year ?? ctx.year ?? "");
+  const [quarter, setQuarter] = useState(d?.quarter ?? ctx.quarter ?? "");
+  const [name, setName] = useState(d?.name ?? "");
+  const [monthlyVolume, setMonthlyVolume] = useState(d?.monthlyVolume ?? "");
+  const [rows, setRows] = useState<Row[]>(d?.rows?.length ? d.rows : [makeRow()]);
   const [saved, setSaved] = useState(false);
 
   const effCustomer = hasCtx ? (ctx.customer ?? "") : customer;
@@ -111,19 +114,27 @@ export function KimpackInvestmentForm() {
   const canSave = rows.some((r) => r.amount && parseFloat(r.amount) > 0);
 
   function save() {
+    const effYear = (hasCtx ? ctx.year : year) || "-";
+    const effQuarter = (hasCtx ? ctx.quarter : quarter) || "-";
+    const draft: InvestDraft = {
+      customer: effCustomer, year: effYear === "-" ? "" : effYear, quarter: effQuarter === "-" ? "" : effQuarter,
+      name, monthlyVolume, rows,
+    };
     const rec: InvestmentRecord = {
-      id: newInvestId(),
+      id: editId ?? newInvestId(),
       name: name || "-",
       customer: effCustomer || "-",
-      year: (hasCtx ? ctx.year : year) || "-",
-      quarter: (hasCtx ? ctx.quarter : quarter) || "-",
+      year: effYear,
+      quarter: effQuarter,
       modified: timestampNow(),
       itemCount: items.filter((i) => i.amount > 0).length,
       totalPrincipal: Number(breakdown.totalPrincipal.toFixed(2)),
       totalMonthly: Number(breakdown.totalMonthly.toFixed(2)),
       perUnit: Number(breakdown.perUnit.toFixed(4)),
+      draft,
     };
-    saveInvestmentRecord(rec);
+    if (editId) updateInvestmentRecord(rec);
+    else saveInvestmentRecord(rec);
     setSaved(true);
     router.push("/kimpack/investment");
   }
@@ -137,32 +148,13 @@ export function KimpackInvestmentForm() {
           <Button asChild variant="outline" size="icon" aria-label="ย้อนกลับ">
             <Link href="/kimpack/investment"><ChevronLeft className="size-4" /></Link>
           </Button>
-          <h1 className="text-2xl font-semibold tracking-tight">ตั้งต้นทุนการลงทุน</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{editId ? "แก้ไขต้นทุนการลงทุน" : copyId ? "คัดลอกต้นทุนการลงทุน" : "ตั้งต้นทุนการลงทุน"}</h1>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" asChild><Link href="/kimpack/investment">ยกเลิก</Link></Button>
           <Button onClick={save} disabled={saved || !canSave}>{saved ? "บันทึกแล้ว…" : "บันทึก"}</Button>
         </div>
       </div>
-
-      <RecordsSummary
-        title="ต้นทุนการลงทุนที่บันทึกแล้ว"
-        columns={[
-          { key: "name", label: "ชื่อ" },
-          { key: "customer", label: "ลูกค้า" },
-          { key: "quarter", label: "Quarter" },
-          { key: "principal", label: "เงินลงทุนรวม", align: "right" },
-          { key: "perUnit", label: "฿/หลอด", align: "right" },
-        ]}
-        rows={savedRecords.map((r) => ({
-          name: r.name,
-          customer: r.customer,
-          quarter: r.quarter,
-          principal: money(r.totalPrincipal),
-          perUnit: baht(r.perUnit),
-        }))}
-        emptyText="ยังไม่มีต้นทุนการลงทุนที่บันทึก"
-      />
 
       {/* context — BR-G4 lock pattern */}
       <div className="rounded-xl border bg-card p-6">

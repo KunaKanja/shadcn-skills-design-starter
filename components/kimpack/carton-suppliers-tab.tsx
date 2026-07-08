@@ -2,7 +2,6 @@
 
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -22,6 +21,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { cartonSuppliers, exportCustomers, baht } from "./config";
+import { RowMenu } from "./row-menu";
 import {
   getCartonBlobSnapshot,
   getCartonBlobServer,
@@ -97,9 +97,11 @@ export function CartonSuppliersTab() {
                 <TableCell className="text-right tabular-nums">{e.tiers.length}</TableCell>
                 <TableCell className="text-xs text-muted-foreground">เพิ่มเอง</TableCell>
                 <TableCell className="text-right">
-                  <Button variant="ghost" size="icon" aria-label={`ลบ ${e.supplier}`} onClick={() => deleteCartonSupplier(store, e.id)}>
-                    <Trash2 className="size-4" />
-                  </Button>
+                  <RowMenu
+                    editHref={`/kimpack/export/carton/new?store=${encodeURIComponent(store)}&edit=${e.id}`}
+                    copyHref={`/kimpack/export/carton/new?store=${encodeURIComponent(store)}&copy=${e.id}`}
+                    onDelete={() => deleteCartonSupplier(store, e.id)}
+                  />
                 </TableCell>
               </TableRow>
             ))}

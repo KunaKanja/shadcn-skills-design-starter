@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import { Gavel, RotateCcw, Save, Trash2, TrendingDown, TrendingUp } from "lucide-react";
+import { Copy, Gavel, Pencil, RotateCcw, Save, Trash2, TrendingDown, TrendingUp } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,7 @@ import {
   getBidServerSnapshot,
   subscribeBid,
   saveBidScenario,
+  updateBidScenario,
   deleteBidScenario,
   newBidId,
   type BidScenario,
@@ -40,6 +41,7 @@ export function KimpackBiddingPage() {
   const [id, setId] = useState(priceStructures[0].id);
   const [label, setLabel] = useState("");
   const [adj, setAdj] = useState<Record<string, number>>({});
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const struct = priceStructures.find((s) => s.id === id) ?? priceStructures[0];
   const scenarios = all.filter((s) => s.structureId === id);
@@ -61,19 +63,46 @@ export function KimpackBiddingPage() {
     setId(newId);
     setAdj({});
     setLabel("");
+    setEditingId(null);
+  }
+
+  function editScenario(s: BidScenario) {
+    setEditingId(s.id);
+    setLabel(s.label);
+    setAdj({ ...s.adj });
+  }
+
+  function copyScenario(s: BidScenario) {
+    saveBidScenario({
+      id: newBidId(),
+      structureId: id,
+      label: `${s.label} (สำเนา)`,
+      adj: { ...s.adj },
+      createdAt: new Date().toLocaleDateString("th-TH"),
+    });
   }
 
   function saveScenario() {
-    const rec: BidScenario = {
-      id: newBidId(),
-      structureId: id,
-      label: label || `Scenario ${scenarios.length + 1}`,
-      adj: { ...adj },
-      createdAt: new Date().toLocaleDateString("th-TH"),
-    };
-    saveBidScenario(rec);
+    if (editingId) {
+      updateBidScenario({
+        id: editingId,
+        structureId: id,
+        label: label || `Scenario ${scenarios.length}`,
+        adj: { ...adj },
+        createdAt: new Date().toLocaleDateString("th-TH"),
+      });
+    } else {
+      saveBidScenario({
+        id: newBidId(),
+        structureId: id,
+        label: label || `Scenario ${scenarios.length + 1}`,
+        adj: { ...adj },
+        createdAt: new Date().toLocaleDateString("th-TH"),
+      });
+    }
     setLabel("");
     setAdj({});
+    setEditingId(null);
   }
 
   return (
@@ -120,15 +149,16 @@ export function KimpackBiddingPage() {
             />
           </div>
           <div className="flex items-center gap-2">
-            {dirty && (
-              <Button variant="ghost" size="sm" onClick={() => setAdj({})}>
+            {editingId && <span className="text-xs text-muted-foreground">กำลังแก้ไข scenario</span>}
+            {(dirty || editingId) && (
+              <Button variant="ghost" size="sm" onClick={() => { setAdj({}); setLabel(""); setEditingId(null); }}>
                 <RotateCcw className="size-4" />
-                ล้าง
+                {editingId ? "ยกเลิก" : "ล้าง"}
               </Button>
             )}
             <Button size="sm" onClick={saveScenario} disabled={!dirty}>
               <Save className="size-4" />
-              บันทึก scenario
+              {editingId ? "อัปเดต scenario" : "บันทึก scenario"}
             </Button>
           </div>
         </div>
@@ -232,6 +262,12 @@ export function KimpackBiddingPage() {
                       <div className="flex items-center justify-end gap-1">
                         {s.label}
                         {s.id === bestId && <span className="rounded bg-muted px-1 text-[10px]">แนะนำ</span>}
+                        <Button variant="ghost" size="icon" className="size-6" aria-label={`แก้ไข ${s.label}`} onClick={() => editScenario(s)}>
+                          <Pencil className="size-3.5" />
+                        </Button>
+                        <Button variant="ghost" size="icon" className="size-6" aria-label={`คัดลอก ${s.label}`} onClick={() => copyScenario(s)}>
+                          <Copy className="size-3.5" />
+                        </Button>
                         <Button variant="ghost" size="icon" className="size-6" aria-label={`ลบ ${s.label}`} onClick={() => deleteBidScenario(s.id)}>
                           <Trash2 className="size-3.5" />
                         </Button>

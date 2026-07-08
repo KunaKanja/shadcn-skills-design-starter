@@ -2,6 +2,25 @@
 // Real backend lands in the dev phase; this makes the save → list loop work.
 
 export type CapTier = { moq: string; price: number; net: number };
+// Full form draft so copy/edit can restore every block exactly.
+export type CapFormBlock = {
+  id: string;
+  sourcing: string;
+  origin: string;
+  supplierId: string;
+  duty: string;
+  ship: string;
+  spec: Record<string, string>;
+  priceMode: string;
+  tiers: { moq: string; price: string }[];
+};
+export type CapFormDraft = {
+  customer: string;
+  year: string;
+  quarter: string;
+  capName: string;
+  blocks: CapFormBlock[];
+};
 export type CapRecord = {
   id: string;
   code: string;
@@ -16,6 +35,7 @@ export type CapRecord = {
   waste: number;
   tiers: CapTier[];
   spec: Record<string, string>;
+  draft?: CapFormDraft;
 };
 
 const KEY = "kimpack.cap.records";
@@ -39,6 +59,16 @@ export function saveCapRecord(rec: CapRecord) {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(KEY, JSON.stringify([rec, ...loadCapRecords()]));
   emit();
+}
+
+export function updateCapRecord(rec: CapRecord) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(KEY, JSON.stringify(loadCapRecords().map((r) => (r.id === rec.id ? rec : r))));
+  emit();
+}
+
+export function getCapRecord(id: string): CapRecord | undefined {
+  return loadCapRecords().find((r) => r.id === id);
 }
 
 export function deleteCapRecord(id: string) {
@@ -148,6 +178,12 @@ export function newCtId(): string {
 export function addCapType(store: string, entry: CapTypeEntry) {
   setCapTypes(store, [...getCapTypes(store), entry]);
 }
+export function updateCapType(store: string, entry: CapTypeEntry) {
+  setCapTypes(store, getCapTypes(store).map((e) => (e.id === entry.id ? entry : e)));
+}
+export function findCapType(store: string, id: string): CapTypeEntry | undefined {
+  return getCapTypes(store).find((e) => e.id === id);
+}
 export function deleteCapType(store: string, id: string) {
   setCapTypes(store, getCapTypes(store).filter((e) => e.id !== id));
 }
@@ -212,11 +248,24 @@ export function subscribeCartonSuppliers(cb: () => void): () => void {
 export function addCartonSupplier(store: string, entry: CartonEntry) {
   setCartonSuppliers(store, [...getCartonSuppliers(store), entry]);
 }
+export function updateCartonSupplier(store: string, entry: CartonEntry) {
+  setCartonSuppliers(store, getCartonSuppliers(store).map((e) => (e.id === entry.id ? entry : e)));
+}
+export function findCartonSupplier(store: string, id: string): CartonEntry | undefined {
+  return getCartonSuppliers(store).find((e) => e.id === id);
+}
 export function deleteCartonSupplier(store: string, id: string) {
   setCartonSuppliers(store, getCartonSuppliers(store).filter((e) => e.id !== id));
 }
 
 // ── Module B · Export — saved export cost records (mirror cap records) ────────
+// draft = raw form state so the record can be loaded back for editing.
+export type ExportDraft = {
+  customer: string; year: string; quarter: string; name: string;
+  incoterm: string; freightType: "sea" | "air"; port: string; destination: string; currency: string;
+  moqTubes: string; tubesPerCarton: string; cartonsPerPallet: string; goodsValue: string; inlandShipping: string;
+  cartonSupplierId: string; cartonMoq: string; palletKey: string; shrinkWrap: boolean;
+};
 export type ExportRecord = {
   id: string;
   name: string;
@@ -229,6 +278,7 @@ export type ExportRecord = {
   modified: string;
   total: number; // ฿ total export cost
   perTube: number; // ฿/หลอด
+  draft?: ExportDraft;
 };
 
 const EXP_KEY = "kimpack.export.records";
@@ -249,6 +299,14 @@ export function saveExportRecord(rec: ExportRecord) {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(EXP_KEY, JSON.stringify([rec, ...loadExportRecords()]));
   window.dispatchEvent(new Event(EXP_EVT));
+}
+export function updateExportRecord(rec: ExportRecord) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(EXP_KEY, JSON.stringify(loadExportRecords().map((r) => (r.id === rec.id ? rec : r))));
+  window.dispatchEvent(new Event(EXP_EVT));
+}
+export function getExportRecord(id: string): ExportRecord | undefined {
+  return loadExportRecords().find((r) => r.id === id);
 }
 export function deleteExportRecord(id: string) {
   if (typeof window === "undefined") return;
@@ -288,6 +346,10 @@ export function newBoxId(): string {
 }
 
 // ── Module D · Investment — saved investment records (mirror export records) ──
+export type InvestDraft = {
+  customer: string; year: string; quarter: string; name: string; monthlyVolume: string;
+  rows: { name: string; amount: string; termMonths: string; ratePct: string }[];
+};
 export type InvestmentRecord = {
   id: string;
   name: string;
@@ -299,6 +361,7 @@ export type InvestmentRecord = {
   totalPrincipal: number; // ฿ total tooling/equipment cost
   totalMonthly: number; // ฿ monthly amortised (sum PMT)
   perUnit: number; // ฿/หลอด
+  draft?: InvestDraft;
 };
 
 const INV_KEY = "kimpack.investment.records";
@@ -319,6 +382,14 @@ export function saveInvestmentRecord(rec: InvestmentRecord) {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(INV_KEY, JSON.stringify([rec, ...loadInvestmentRecords()]));
   window.dispatchEvent(new Event(INV_EVT));
+}
+export function updateInvestmentRecord(rec: InvestmentRecord) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(INV_KEY, JSON.stringify(loadInvestmentRecords().map((r) => (r.id === rec.id ? rec : r))));
+  window.dispatchEvent(new Event(INV_EVT));
+}
+export function getInvestmentRecord(id: string): InvestmentRecord | undefined {
+  return loadInvestmentRecords().find((r) => r.id === id);
 }
 export function deleteInvestmentRecord(id: string) {
   if (typeof window === "undefined") return;
@@ -375,6 +446,12 @@ export function saveBidScenario(rec: BidScenario) {
   if (typeof window === "undefined") return;
   const all = JSON.parse(window.localStorage.getItem(BID_KEY) ?? "[]") as BidScenario[];
   window.localStorage.setItem(BID_KEY, JSON.stringify([...all, rec]));
+  window.dispatchEvent(new Event(BID_EVT));
+}
+export function updateBidScenario(rec: BidScenario) {
+  if (typeof window === "undefined") return;
+  const all = JSON.parse(window.localStorage.getItem(BID_KEY) ?? "[]") as BidScenario[];
+  window.localStorage.setItem(BID_KEY, JSON.stringify(all.map((s) => (s.id === rec.id ? rec : s))));
   window.dispatchEvent(new Event(BID_EVT));
 }
 export function deleteBidScenario(id: string) {

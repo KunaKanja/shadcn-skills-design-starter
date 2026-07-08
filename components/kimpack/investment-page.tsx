@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import Link from "next/link";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -14,6 +14,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { baht } from "./config";
+import { RowMenu } from "./row-menu";
 import {
   getInvestmentSnapshot,
   getInvestmentServerSnapshot,
@@ -78,9 +79,7 @@ export function InvestmentPage() {
                   <TableCell className="text-right tabular-nums">{baht(r.perUnit)}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">{r.modified}</TableCell>
                   <TableCell className="text-right">
-                    <Button variant="ghost" size="icon" aria-label={`ลบ ${r.name}`} onClick={() => deleteInvestmentRecord(r.id)}>
-                      <Trash2 className="size-4" />
-                    </Button>
+                    <RowMenu editHref={`/kimpack/investment/new?edit=${r.id}`} copyHref={`/kimpack/investment/new?copy=${r.id}`} onDelete={() => deleteInvestmentRecord(r.id)} />
                   </TableCell>
                 </TableRow>
               ))
