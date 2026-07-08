@@ -5,9 +5,17 @@
 export type Column = { key: string; label: string; align?: "right" };
 export type Row = Record<string, string | number>;
 export type FilterDef = { key: string; allLabel: string };
+export type TabView = {
+  cta?: string;
+  createHref?: string;
+  columns?: Column[];
+  rows?: Row[];
+  empty?: string;
+};
 export type ListConfig = {
   title: string;
   tabs?: string[];
+  tabViews?: Record<number, TabView>; // per-tab overrides (cta/columns/rows) — e.g. tube Add-on
   filters: FilterDef[];
   cta?: string;
   createHref?: string;
@@ -112,6 +120,21 @@ const LIST: Record<string, ListConfig> = {
   tube: {
     title: "โครงสร้างหลอด",
     tabs: ["การตั้งโครงสร้าง", "การตั้ง Add-on"],
+    tabViews: {
+      1: {
+        cta: "ตั้ง Add-on",
+        createHref: "/kimpack/tube-addon/new",
+        columns: [
+          { key: "customer", label: "ชื่อลูกค้า" },
+          { key: "type", label: "ประเภทลูกค้า" },
+          { key: "year", label: "ปี" },
+          { key: "quarter", label: "Quarter" },
+          { key: "modified", label: "วันที่แก้ไข" },
+        ],
+        rows: [],
+        empty: "ไม่พบข้อมูล Add-on",
+      },
+    },
     filters: [
       { key: "customer", allLabel: "ลูกค้าทั้งหมด" },
       { key: "year", allLabel: "ปีทั้งหมด" },
@@ -768,6 +791,9 @@ export function computeExport(input: ExportInput): ExportBreakdown {
 }
 
 export const exportCustomers = capCustomers;
+
+// Tube Add-on items (การตั้ง Add-on หน้าโครงสร้างหลอด) — charged ฿/Tube, from the real app
+export const TUBE_ADDONS = ["Top Seal", "Cap Closed", "ค่าใช้ Microscope", "ค่า End seal", "ค่า AA"];
 
 // ── Phase 3 · Module F — Quotation output (general customers only · BRU-9) ────
 // Static content transcribed from Kim Pack's official quotation template

@@ -1,0 +1,207 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ChevronLeft, Lock, Plus, Trash2 } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+
+// Option sets mirror the real app (ตั้งค่าตัวแปร drives these; static here for the prototype).
+const CUSTOMER_TYPES = ["ลูกค้าทั่วไป", "ลูกค้าปลีก", "ลูกค้าพิเศษ", "ลูกค้าสถาบัน"];
+const CUSTOMERS = ["P&G (ยาสีฟัน)", "P&G (ยาสระผม)", "ลูกค้าตัวอย่าง 1"];
+const YEARS = ["2026", "2027", "2028", "2029", "2030", "2031"];
+const QUARTERS = ["Q1", "Q2", "Q3", "Q4"];
+const LAMINATE_WEB = ["ABL(ขาว)", "ABL(ใส)", "PBL", "rPBL", "Transparent Web(Clear)"];
+const LAYERS1 = ["LLDPE", "LLDPE-HDPE", "MLLDPE", "MLLDPE-HDPE", "MLLDPE-HDPE-EXP", "Transparent-HDPE", "MPET", "PET"];
+const LAYERS2 = ["Non EVOH", "EVOH 5 mc.", "EVOH 8 mc.", "EVOH 15 mc.", "EVOH 20 mc.", "EVOH 25 mc."];
+const LAYERS3 = ["PCR"];
+const THICKNESS = ["200/12", "250/12", "302/12", "350/12", "285/20", "175", "210", "220", "240", "250", "280", "300", "340", "350", "380", "400", "420"];
+const COLOR2 = ["Recycle"];
+const COLOR3 = ["PCR"];
+
+type Spec = {
+  id: string;
+  name: string;
+  layer1: string; layer2: string; layer3: string; layersPct: string; thickness: string;
+  color1: string; color2: string; color3: string; colorPct: string;
+  webCost: string;
+};
+type Laminate = { id: string; laminateWeb: string; specs: Spec[] };
+
+let seq = 0;
+const uid = (p: string) => `${p}${(seq += 1)}`;
+const makeSpec = (): Spec => ({
+  id: uid("s"), name: "", layer1: "", layer2: "", layer3: "", layersPct: "", thickness: "",
+  color1: "", color2: "", color3: "", colorPct: "", webCost: "",
+});
+const makeLaminate = (): Laminate => ({ id: uid("l"), laminateWeb: "", specs: [makeSpec()] });
+
+function SelField({ label, options, value, onChange, required, placeholder = "เลือก" }: {
+  label: string; options: string[]; value: string; onChange: (v: string) => void; required?: boolean; placeholder?: string;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label className="text-sm">{label}{required && <span className="text-destructive"> *</span>}</Label>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger className="w-full"><SelectValue placeholder={placeholder} /></SelectTrigger>
+        <SelectContent>
+          {options.map((o) => <SelectItem key={o} value={o}>{o}</SelectItem>)}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+function TxtField({ label, value, onChange, required, placeholder = "ระบุ" }: {
+  label: string; value: string; onChange: (v: string) => void; required?: boolean; placeholder?: string;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label className="text-sm">{label}{required && <span className="text-destructive"> *</span>}</Label>
+      <Input value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+    </div>
+  );
+}
+function LockedField({ label, value }: { label: string; value?: string }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label className="text-sm">{label}</Label>
+      <div className="flex h-9 items-center justify-between rounded-md border bg-muted px-3 text-sm text-muted-foreground">
+        {value || "-"}<Lock className="size-3.5" aria-hidden />
+      </div>
+    </div>
+  );
+}
+
+export function KimpackWebForm() {
+  const router = useRouter();
+  const sp = useSearchParams();
+  const editing = sp.get("edit") === "1";
+  const copying = sp.get("copy") === "1";
+  const fromRow = editing || copying;
+  const clean = (v: string | null) => (v && v !== "-" ? v : "");
+
+  const ctx = { customer: sp.get("customer") ?? undefined, year: sp.get("year") ?? undefined, quarter: sp.get("quarter") ?? undefined };
+  const hasCtx = !fromRow && !!(ctx.customer || ctx.year || ctx.quarter);
+
+  const [name, setName] = useState(fromRow ? clean(sp.get("name")) : "");
+  const [custType, setCustType] = useState(fromRow ? clean(sp.get("type")) : "");
+  const [customer, setCustomer] = useState(ctx.customer ?? (fromRow ? clean(sp.get("customer")) : ""));
+  const [year, setYear] = useState(ctx.year ?? (fromRow ? clean(sp.get("year")) : ""));
+  const [quarter, setQuarter] = useState(ctx.quarter ?? (fromRow ? clean(sp.get("quarter")) : ""));
+  const [volume, setVolume] = useState(fromRow ? clean(sp.get("volume")) : "");
+  const [laminates, setLaminates] = useState<Laminate[]>([makeLaminate()]);
+
+  const title = editing ? "แก้ไขโครงสร้าง web" : copying ? "คัดลอกโครงสร้าง web" : "ตั้งโครงสร้าง web";
+
+  const patchLam = (li: number, p: Partial<Laminate>) =>
+    setLaminates((arr) => arr.map((l, i) => (i === li ? { ...l, ...p } : l)));
+  const patchSpec = (li: number, si: number, p: Partial<Spec>) =>
+    setLaminates((arr) => arr.map((l, i) => (i === li ? { ...l, specs: l.specs.map((s, j) => (j === si ? { ...s, ...p } : s)) } : l)));
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <Button asChild variant="outline" size="icon" aria-label="ย้อนกลับ">
+            <Link href="/kimpack/web"><ChevronLeft className="size-4" /></Link>
+          </Button>
+          <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" asChild><Link href="/kimpack/web">ยกเลิก</Link></Button>
+          <Button onClick={() => router.push("/kimpack/web")}>บันทึก</Button>
+        </div>
+      </div>
+
+      {/* top fields */}
+      <div className="rounded-xl border bg-card p-6">
+        {hasCtx && (
+          <h2 className="mb-4 flex items-center gap-2 text-sm font-medium">
+            <Lock className="size-4" aria-hidden />ข้อมูลอ้างอิง (ล็อกจากหน้าภาพรวมสถานะ)
+          </h2>
+        )}
+        <div className="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-3">
+          <TxtField label="ชื่อโครงสร้าง web" value={name} onChange={setName} />
+          <SelField label="ประเภทลูกค้า" required options={CUSTOMER_TYPES} value={custType} onChange={setCustType} />
+          {hasCtx ? <LockedField label="ชื่อลูกค้า" value={ctx.customer} /> : <SelField label="ชื่อลูกค้า" options={CUSTOMERS} value={customer} onChange={setCustomer} />}
+          {hasCtx ? <LockedField label="ปี" value={ctx.year} /> : <SelField label="ปี" required options={YEARS} value={year} onChange={setYear} />}
+          {hasCtx ? <LockedField label="Quarter" value={ctx.quarter} /> : <SelField label="Quarter" required options={QUARTERS} value={quarter} onChange={setQuarter} />}
+          <TxtField label="Annual volume" value={volume} onChange={setVolume} />
+        </div>
+      </div>
+
+      {/* Laminate Web sections */}
+      {laminates.map((lam, li) => (
+        <div key={lam.id} className="rounded-xl border bg-card p-6">
+          <div className="mb-4 flex items-end justify-between gap-3">
+            <div className="flex-1">
+              <SelField label="Laminate Web" required options={LAMINATE_WEB} value={lam.laminateWeb} onChange={(v) => patchLam(li, { laminateWeb: v })} />
+            </div>
+            {laminates.length > 1 && (
+              <Button variant="ghost" size="sm" onClick={() => setLaminates((arr) => arr.filter((_, i) => i !== li))}>
+                <Trash2 className="size-4" />ลบ
+              </Button>
+            )}
+          </div>
+
+          {lam.specs.map((s, si) => (
+            <div key={s.id} className="mb-4 rounded-lg border bg-muted/20 p-5">
+              <div className="mb-4 flex items-center justify-between">
+                <span className="text-sm font-medium text-muted-foreground">ข้อมูล Web #{si + 1}</span>
+                {lam.specs.length > 1 && (
+                  <Button variant="ghost" size="icon" aria-label="ลบข้อมูล Web" onClick={() => patchLam(li, { specs: lam.specs.filter((_, j) => j !== si) })}>
+                    <Trash2 className="size-4" />
+                  </Button>
+                )}
+              </div>
+              <div className="mb-4">
+                <TxtField label="ชื่อสเปค" required value={s.name} onChange={(v) => patchSpec(li, si, { name: v })} />
+              </div>
+
+              <p className="mb-2 text-sm font-medium">Group 1</p>
+              <div className="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-3">
+                <SelField label="Layers 1" options={LAYERS1} value={s.layer1} onChange={(v) => patchSpec(li, si, { layer1: v })} />
+                <SelField label="Layers 2" options={LAYERS2} value={s.layer2} onChange={(v) => patchSpec(li, si, { layer2: v })} />
+                <SelField label="Layers 3" options={LAYERS3} value={s.layer3} onChange={(v) => patchSpec(li, si, { layer3: v })} />
+                <TxtField label="Layers %" value={s.layersPct} onChange={(v) => patchSpec(li, si, { layersPct: v })} />
+                <SelField label="Total Thickness" options={THICKNESS} value={s.thickness} onChange={(v) => patchSpec(li, si, { thickness: v })} />
+              </div>
+
+              <p className="mb-2 mt-5 text-sm font-medium">Group 2</p>
+              <div className="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-3">
+                <TxtField label="Color 1" value={s.color1} onChange={(v) => patchSpec(li, si, { color1: v })} />
+                <SelField label="Color 2" options={COLOR2} value={s.color2} onChange={(v) => patchSpec(li, si, { color2: v })} />
+                <SelField label="Color 3" options={COLOR3} value={s.color3} onChange={(v) => patchSpec(li, si, { color3: v })} />
+                <TxtField label="Color %" value={s.colorPct} onChange={(v) => patchSpec(li, si, { colorPct: v })} />
+              </div>
+
+              <div className="mt-5 md:w-1/3">
+                <TxtField label="ค่า Web (฿/ตรม)" value={s.webCost} onChange={(v) => patchSpec(li, si, { webCost: v })} />
+              </div>
+            </div>
+          ))}
+
+          <div className="flex justify-end">
+            <Button variant="outline" size="sm" onClick={() => patchLam(li, { specs: [...lam.specs, makeSpec()] })}>
+              <Plus className="size-4" />เพิ่มข้อมูล Web
+            </Button>
+          </div>
+        </div>
+      ))}
+
+      <Button variant="outline" className="self-start" onClick={() => setLaminates((arr) => [...arr, makeLaminate()])}>
+        <Plus className="size-4" />เพิ่ม Laminate Web
+      </Button>
+    </div>
+  );
+}
