@@ -434,7 +434,8 @@ export type BidScenario = {
   id: string;
   structureId: string;
   label: string;
-  adj: Record<string, number>; // ± % per component key
+  totalPct: number; // ± % applied to the whole price first (BR-E1 total-first flow)
+  adj: Record<string, number>; // additional ± % per component on top of totalPct
   createdAt: string;
 };
 

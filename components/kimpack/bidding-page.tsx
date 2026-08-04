@@ -40,6 +40,7 @@ export function KimpackBiddingPage() {
 
   const [id, setId] = useState(priceStructures[0].id);
   const [label, setLabel] = useState("");
+  const [totalPct, setTotalPct] = useState(0);
   const [adj, setAdj] = useState<Record<string, number>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
 
@@ -47,28 +48,37 @@ export function KimpackBiddingPage() {
   const scenarios = all.filter((s) => s.structureId === id);
 
   const totalBase = struct.groups.reduce((s, g) => s + groupBase(g), 0);
-  const adjustedTotal = (a: Record<string, number>) =>
-    struct.groups.reduce((s, g) => s + groupBase(g) * (1 + (a[g.key] ?? 0) / 100), 0);
+  // effective % on a component = overall total % + its own sub-adjustment
+  const effPct = (a: Record<string, number>, tp: number, key: string) => tp + (a[key] ?? 0);
+  const adjustedTotal = (a: Record<string, number>, tp: number) =>
+    struct.groups.reduce((s, g) => s + groupBase(g) * (1 + effPct(a, tp, g.key) / 100), 0);
 
-  const draftTotal = adjustedTotal(adj);
+  const overallTotal = totalBase * (1 + totalPct / 100); // price after step 1 only
+  const draftTotal = adjustedTotal(adj, totalPct);
   const draftDelta = totalBase ? (draftTotal / totalBase - 1) * 100 : 0;
-  const dirty = Object.values(adj).some((v) => v);
+  const overallDelta = totalPct;
+  const dirty = totalPct !== 0 || Object.values(adj).some((v) => v);
 
   // BR-E3 — cheapest saved scenario = suggested tender price
   const bestId = scenarios.length
-    ? scenarios.reduce((best, s) => (adjustedTotal(s.adj) < adjustedTotal(best.adj) ? s : best)).id
+    ? scenarios.reduce((best, s) => (adjustedTotal(s.adj, s.totalPct ?? 0) < adjustedTotal(best.adj, best.totalPct ?? 0) ? s : best)).id
     : null;
 
-  function selectStruct(newId: string) {
-    setId(newId);
+  function reset() {
+    setTotalPct(0);
     setAdj({});
     setLabel("");
     setEditingId(null);
+  }
+  function selectStruct(newId: string) {
+    setId(newId);
+    reset();
   }
 
   function editScenario(s: BidScenario) {
     setEditingId(s.id);
     setLabel(s.label);
+    setTotalPct(s.totalPct ?? 0);
     setAdj({ ...s.adj });
   }
 
@@ -77,32 +87,25 @@ export function KimpackBiddingPage() {
       id: newBidId(),
       structureId: id,
       label: `${s.label} (สำเนา)`,
+      totalPct: s.totalPct ?? 0,
       adj: { ...s.adj },
       createdAt: new Date().toLocaleDateString("th-TH"),
     });
   }
 
   function saveScenario() {
+    const base = {
+      structureId: id,
+      totalPct,
+      adj: { ...adj },
+      createdAt: new Date().toLocaleDateString("th-TH"),
+    };
     if (editingId) {
-      updateBidScenario({
-        id: editingId,
-        structureId: id,
-        label: label || `Scenario ${scenarios.length}`,
-        adj: { ...adj },
-        createdAt: new Date().toLocaleDateString("th-TH"),
-      });
+      updateBidScenario({ id: editingId, label: label || `Scenario ${scenarios.length}`, ...base });
     } else {
-      saveBidScenario({
-        id: newBidId(),
-        structureId: id,
-        label: label || `Scenario ${scenarios.length + 1}`,
-        adj: { ...adj },
-        createdAt: new Date().toLocaleDateString("th-TH"),
-      });
+      saveBidScenario({ id: newBidId(), label: label || `Scenario ${scenarios.length + 1}`, ...base });
     }
-    setLabel("");
-    setAdj({});
-    setEditingId(null);
+    reset();
   }
 
   return (
@@ -116,7 +119,7 @@ export function KimpackBiddingPage() {
               ประมูล / Tender
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              ปรับ ± % ต่อ component เพื่อทำราคาประมูล — เก็บได้หลาย scenario เทียบข้างกัน โดยไม่กระทบราคาฐาน (BR-E1/E2/E3)
+              กรอก % ปรับราคารวมก่อน แล้วค่อยปรับส่วนย่อยเพิ่มรายองค์ประกอบ — เก็บได้หลาย scenario เทียบข้างกัน โดยไม่กระทบราคาฐาน (BR-E1/E2/E3)
             </p>
           </div>
           <Select value={id} onValueChange={selectStruct}>
@@ -151,7 +154,7 @@ export function KimpackBiddingPage() {
           <div className="flex items-center gap-2">
             {editingId && <span className="text-xs text-muted-foreground">กำลังแก้ไข scenario</span>}
             {(dirty || editingId) && (
-              <Button variant="ghost" size="sm" onClick={() => { setAdj({}); setLabel(""); setEditingId(null); }}>
+              <Button variant="ghost" size="sm" onClick={reset}>
                 <RotateCcw className="size-4" />
                 {editingId ? "ยกเลิก" : "ล้าง"}
               </Button>
@@ -163,21 +166,57 @@ export function KimpackBiddingPage() {
           </div>
         </div>
 
+        {/* Step 1 — adjust the whole price first */}
+        <div className="mb-5 rounded-lg border bg-muted/40 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="bid-total" className="text-sm font-medium">1) ปรับราคารวม (± %)</Label>
+              <div className="flex items-center gap-2">
+                <Input
+                  id="bid-total"
+                  type="number"
+                  inputMode="decimal"
+                  className="h-9 w-28"
+                  placeholder="0"
+                  value={totalPct ? totalPct : ""}
+                  onChange={(e) => setTotalPct(e.target.value === "" ? 0 : Number(e.target.value) || 0)}
+                />
+                <span className="text-sm text-muted-foreground">%</span>
+              </div>
+              <span className="text-xs text-muted-foreground">ใช้กับทุกองค์ประกอบเป็นฐาน แล้วปรับส่วนย่อยเพิ่มได้ด้านล่าง</span>
+            </div>
+            <div className="flex flex-col items-end gap-0.5">
+              <span className="text-xs text-muted-foreground">ราคารวมหลังปรับ (เฉพาะราคารวม)</span>
+              <span
+                className="text-xl font-semibold tabular-nums"
+                style={overallDelta !== 0 ? { color: overallDelta > 0 ? "var(--destructive)" : "var(--kim-done)" } : undefined}
+              >
+                {baht(overallTotal)}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                จากฐาน {baht(totalBase)}{overallDelta !== 0 ? ` · ${overallDelta > 0 ? "+" : ""}${overallDelta}%` : ""}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <p className="mb-2 text-sm font-medium">2) ปรับส่วนย่อย (เพิ่ม/ลด รายองค์ประกอบ)</p>
         <div className="overflow-x-auto rounded-lg border">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="min-w-[200px]">องค์ประกอบ</TableHead>
+                <TableHead className="min-w-[180px]">องค์ประกอบ</TableHead>
                 <TableHead className="text-right">ราคาฐาน (฿/ชิ้น)</TableHead>
-                <TableHead className="w-[160px]">ปรับ ± %</TableHead>
+                <TableHead className="w-[150px]">ปรับส่วนย่อย ± %</TableHead>
+                <TableHead className="text-right">% รวมสุทธิ</TableHead>
                 <TableHead className="text-right">ราคาประมูล (฿/ชิ้น)</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {struct.groups.map((g) => {
                 const base = groupBase(g);
-                const pct = adj[g.key] ?? 0;
-                const val = base * (1 + pct / 100);
+                const eff = effPct(adj, totalPct, g.key);
+                const val = base * (1 + eff / 100);
                 const changed = Math.abs(val - base) > 0.001;
                 return (
                   <TableRow key={g.key}>
@@ -198,6 +237,9 @@ export function KimpackBiddingPage() {
                         <span className="text-xs text-muted-foreground">%</span>
                       </div>
                     </TableCell>
+                    <TableCell className="text-right tabular-nums text-muted-foreground">
+                      {eff !== 0 ? `${eff > 0 ? "+" : ""}${eff}%` : "–"}
+                    </TableCell>
                     <TableCell
                       className="text-right font-medium tabular-nums"
                       style={changed ? { color: val > base ? "var(--destructive)" : "var(--kim-done)" } : undefined}
@@ -212,7 +254,8 @@ export function KimpackBiddingPage() {
               <TableRow>
                 <TableCell className="font-semibold">ราคาประมูลรวม</TableCell>
                 <TableCell className="text-right font-semibold tabular-nums">{baht(totalBase)}</TableCell>
-                <TableCell className="text-sm text-muted-foreground">
+                <TableCell />
+                <TableCell className="text-right text-sm text-muted-foreground">
                   {draftDelta !== 0 && (
                     <span className="inline-flex items-center gap-0.5">
                       {draftDelta > 0 ? <TrendingUp className="size-3.5" /> : <TrendingDown className="size-3.5" />}
@@ -244,7 +287,7 @@ export function KimpackBiddingPage() {
         </p>
         {scenarios.length === 0 ? (
           <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-            ยังไม่มี scenario สำหรับโครงสร้างนี้ — ปรับ ± % ด้านบนแล้วกด “บันทึก scenario”
+            ยังไม่มี scenario สำหรับโครงสร้างนี้ — กรอก % ราคารวมและส่วนย่อยด้านบนแล้วกด “บันทึก scenario”
           </div>
         ) : (
           <div className="overflow-x-auto rounded-lg border">
@@ -277,6 +320,15 @@ export function KimpackBiddingPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
+                <TableRow>
+                  <TableCell className="text-sm text-muted-foreground">ปรับราคารวม</TableCell>
+                  <TableCell className="text-right text-muted-foreground">–</TableCell>
+                  {scenarios.map((s) => (
+                    <TableCell key={s.id} className="text-right tabular-nums text-muted-foreground">
+                      {(s.totalPct ?? 0) !== 0 ? `${(s.totalPct ?? 0) > 0 ? "+" : ""}${s.totalPct}%` : "–"}
+                    </TableCell>
+                  ))}
+                </TableRow>
                 {struct.groups.map((g) => {
                   const base = groupBase(g);
                   return (
@@ -284,7 +336,7 @@ export function KimpackBiddingPage() {
                       <TableCell className="font-medium">{g.label}</TableCell>
                       <TableCell className="text-right tabular-nums text-muted-foreground">{baht(base)}</TableCell>
                       {scenarios.map((s) => {
-                        const pct = s.adj[g.key] ?? 0;
+                        const pct = effPct(s.adj, s.totalPct ?? 0, g.key);
                         const val = base * (1 + pct / 100);
                         return (
                           <TableCell key={s.id} className="text-right tabular-nums">
@@ -304,7 +356,7 @@ export function KimpackBiddingPage() {
                   <TableCell className="font-semibold">รวม</TableCell>
                   <TableCell className="text-right font-semibold tabular-nums">{baht(totalBase)}</TableCell>
                   {scenarios.map((s) => {
-                    const tot = adjustedTotal(s.adj);
+                    const tot = adjustedTotal(s.adj, s.totalPct ?? 0);
                     const d = totalBase ? (tot / totalBase - 1) * 100 : 0;
                     return (
                       <TableCell
