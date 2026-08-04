@@ -8,6 +8,7 @@ export type CapFormBlock = {
   sourcing: string;
   origin: string;
   supplierId: string;
+  dieSku: string; // selected supplier SKU/die (empty = manual entry)
   duty: string;
   ship: string;
   spec: Record<string, string>;
@@ -32,6 +33,7 @@ export type CapRecord = {
   modified: string;
   mode: string;
   supplier: string;
+  dieSku?: string; // SKU/die of the primary structure block, if pulled from catalog
   waste: number;
   tiers: CapTier[];
   spec: Record<string, string>;

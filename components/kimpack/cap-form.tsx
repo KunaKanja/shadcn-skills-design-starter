@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, Lock, Plus, Trash2 } from "lucide-react";
+import { ChevronLeft, Lock, Plus, RotateCcw, Sparkles, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,7 +24,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { capSuppliers, capCustomers, baht } from "./config";
+import { capSuppliers, capCustomers, baht, type CapSupplier, type CapDie } from "./config";
 import {
   saveCapRecord,
   updateCapRecord,
@@ -61,6 +61,7 @@ type Block = {
   sourcing: Sourcing;
   origin: "domestic" | "import";
   supplierId: string;
+  dieSku: string; // selected supplier SKU/die (empty = manual entry)
   duty: string;
   ship: string;
   spec: Record<string, string>;
@@ -76,6 +77,7 @@ function makeBlock(): Block {
     sourcing: "self",
     origin: "domestic",
     supplierId: "",
+    dieSku: "",
     duty: "",
     ship: "",
     spec: {},
@@ -95,6 +97,7 @@ function blockFromRecord(rec: CapRecord): Block {
     sourcing,
     origin,
     supplierId: supplier?.id ?? "",
+    dieSku: rec.dieSku ?? "",
     duty: supplier?.dutyPct != null ? String(supplier.dutyPct) : "",
     ship: supplier?.shipPerUnit != null ? String(supplier.shipPerUnit) : "",
     spec: { ...rec.spec },
@@ -119,6 +122,27 @@ function supplierOptions(b: Block, customer: string) {
 function supplierName(b: Block) {
   if (b.sourcing === "self") return "ผลิตเอง (Kim Pai)";
   return capSuppliers.find((s) => s.id === b.supplierId)?.name ?? "-";
+}
+
+// The supplier whose die catalog applies to this block. For "ผลิตเอง" that is the
+// implicit self supplier; otherwise it's whichever supplier is selected.
+function resolveSupplier(b: Block): CapSupplier | undefined {
+  if (b.sourcing === "self") return capSuppliers.find((s) => s.type === "self");
+  return capSuppliers.find((s) => s.id === b.supplierId);
+}
+function dieOptions(b: Block): CapDie[] {
+  return resolveSupplier(b)?.dies ?? [];
+}
+// Build the block patch that pulls a die's stored spec + price ladder into the form.
+function patchFromDie(b: Block, die: CapDie): Partial<Block> {
+  return {
+    dieSku: die.sku,
+    spec: { ...b.spec, ...die.spec, code: b.spec.code || die.sku },
+    priceMode: die.tiers.length > 1 ? "multi" : "single",
+    tiers: die.tiers.length
+      ? die.tiers.map((t) => ({ moq: t.moq, price: String(t.price) }))
+      : [{ moq: "", price: "" }],
+  };
 }
 
 function Field({ label, type, options, value, onChange, optional }: {
@@ -153,8 +177,10 @@ function CapBlock({ block, index, canRemove, customer, onPatch, onRemove }: {
   onPatch: (patch: Partial<Block>) => void; onRemove: () => void;
 }) {
   const imp = isImport(block);
-  const patchSpec = (k: string, v: string) => onPatch({ spec: { ...block.spec, [k]: v } });
-  const patchTier = (i: number, p: Partial<Tier>) => onPatch({ tiers: block.tiers.map((t, idx) => (idx === i ? { ...t, ...p } : t)) });
+  const dies = dieOptions(block);
+  const activeDie = dies.find((d) => d.sku === block.dieSku);
+  const patchSpec = (k: string, v: string) => onPatch({ spec: { ...block.spec, [k]: v }, dieSku: "" });
+  const patchTier = (i: number, p: Partial<Tier>) => onPatch({ tiers: block.tiers.map((t, idx) => (idx === i ? { ...t, ...p } : t)), dieSku: "" });
 
   return (
     <div className="rounded-xl border bg-card p-6">
@@ -171,7 +197,7 @@ function CapBlock({ block, index, canRemove, customer, onPatch, onRemove }: {
       {/* sourcing radios */}
       <RadioGroup
         value={block.sourcing}
-        onValueChange={(v) => onPatch({ sourcing: v as Sourcing, supplierId: "" })}
+        onValueChange={(v) => onPatch({ sourcing: v as Sourcing, supplierId: "", dieSku: "" })}
         className="flex flex-wrap gap-x-8 gap-y-2"
       >
         {(["self", "kim", "client"] as Sourcing[]).map((s) => (
@@ -187,7 +213,7 @@ function CapBlock({ block, index, canRemove, customer, onPatch, onRemove }: {
         <div className="mt-4 flex flex-col gap-4">
           <RadioGroup
             value={block.origin}
-            onValueChange={(v) => onPatch({ origin: v as Block["origin"], supplierId: "" })}
+            onValueChange={(v) => onPatch({ origin: v as Block["origin"], supplierId: "", dieSku: "" })}
             className="flex flex-wrap gap-x-8 gap-y-2"
           >
             <div className="flex items-center gap-2">
@@ -206,7 +232,7 @@ function CapBlock({ block, index, canRemove, customer, onPatch, onRemove }: {
                 value={block.supplierId}
                 onValueChange={(v) => {
                   const sup = capSuppliers.find((s) => s.id === v);
-                  onPatch({ supplierId: v, duty: sup?.dutyPct != null ? String(sup.dutyPct) : block.duty, ship: sup?.shipPerUnit != null ? String(sup.shipPerUnit) : block.ship });
+                  onPatch({ supplierId: v, dieSku: "", duty: sup?.dutyPct != null ? String(sup.dutyPct) : block.duty, ship: sup?.shipPerUnit != null ? String(sup.shipPerUnit) : block.ship });
                 }}
               >
                 <SelectTrigger><SelectValue placeholder="เลือก" /></SelectTrigger>
@@ -230,6 +256,50 @@ function CapBlock({ block, index, canRemove, customer, onPatch, onRemove }: {
               </>
             )}
           </div>
+        </div>
+      )}
+
+      {/* die / SKU picker — pull existing spec + prices instead of retyping */}
+      {dies.length > 0 && (
+        <div className="mt-5 rounded-lg border border-dashed bg-muted/40 p-4">
+          <div className="flex flex-col gap-3 md:flex-row md:items-end">
+            <div className="flex flex-1 flex-col gap-1.5">
+              <Label className="flex items-center gap-1.5 text-sm">
+                <Sparkles className="size-4" aria-hidden />
+                เลือกรหัส SKU / die ที่มีอยู่
+              </Label>
+              <Select
+                value={block.dieSku || "__manual__"}
+                onValueChange={(v) => {
+                  if (v === "__manual__") return onPatch({ dieSku: "" });
+                  const die = dies.find((d) => d.sku === v);
+                  if (die) onPatch(patchFromDie(block, die));
+                }}
+              >
+                <SelectTrigger><SelectValue placeholder="เลือก die เพื่อดึงค่าอัตโนมัติ" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__manual__">— กรอกเอง (ไม่ใช้ die) —</SelectItem>
+                  {dies.map((d) => (
+                    <SelectItem key={d.sku} value={d.sku}>
+                      {d.sku}
+                      {d.dieNo ? ` · die ${d.dieNo}` : ""} — {d.spec.capType} Ø{d.spec.diameter}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {block.dieSku && (
+              <Button variant="ghost" size="sm" className="md:mb-0.5" onClick={() => onPatch({ dieSku: "" })}>
+                <RotateCcw className="size-4" />
+                ล้าง die
+              </Button>
+            )}
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {activeDie
+              ? `ดึงสเปกและราคาจาก ${activeDie.sku} มาเติมแล้ว — แก้ไขด้านล่างได้ตามต้องการ`
+              : "เลือก die เพื่อเติมสเปกและราคา MOQ อัตโนมัติ แทนการกรอกใหม่ทั้งหมด"}
+          </p>
         </div>
       )}
 
@@ -363,6 +433,7 @@ export function KimpackCapForm() {
       modified: timestampNow(),
       mode: MODE_LABEL[b.sourcing] + (b.sourcing !== "self" ? ` · ${b.origin === "import" ? "นำเข้า" : "ในประเทศ"}` : ""),
       supplier: supplierName(b),
+      dieSku: b.dieSku || undefined,
       waste: parseFloat(b.spec.waste) || 0,
       tiers: b.tiers.map((t) => ({ moq: t.moq || "-", price: parseFloat(t.price) || 0, net: Number(netOf(b, t.price).toFixed(2)) })),
       spec: b.spec,

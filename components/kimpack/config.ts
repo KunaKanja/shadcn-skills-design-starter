@@ -632,6 +632,16 @@ export const CAP_SOURCE_LABEL: Record<CapSourceType, string> = {
 
 export const CAP_SOURCE_TYPES: CapSourceType[] = ["client", "domestic", "import", "self"];
 
+// A concrete cap SKU / die held by a supplier. Selecting one in the cap form
+// auto-fills the structure spec + MOQ price ladder (see BRU — "ดึงค่าที่มีอยู่มาเติม").
+// `spec` is keyed by the cap-form SPEC_FIELDS keys so it maps 1:1 into the form.
+export type CapDie = {
+  sku: string; // supplier SKU / part number (also the die code shown to the user)
+  dieNo?: string; // mould / die number, if the supplier tracks it separately
+  spec: Record<string, string>; // capType, diameter, color, material, waste, …
+  tiers: MoqTier[]; // MOQ → price ladder for this die
+};
+
 export type CapSupplier = {
   id: string;
   name: string;
@@ -640,15 +650,112 @@ export type CapSupplier = {
   tiers: MoqTier[];
   dutyPct?: number; // import only
   shipPerUnit?: number; // import only (฿/ชิ้น)
+  dies?: CapDie[]; // catalog of pre-priced SKUs/dies to pull values from
 };
 
 export const capSuppliers: CapSupplier[] = [
-  { id: "cl-pg-sh", name: "P&G ดีลตรง (Amcor)", type: "client", customer: "P&G (ยาสระผม)", tiers: [{ moq: "100k", price: 1.9 }] },
+  {
+    id: "cl-pg-sh",
+    name: "P&G ดีลตรง (Amcor)",
+    type: "client",
+    customer: "P&G (ยาสระผม)",
+    tiers: [{ moq: "100k", price: 1.9 }],
+    dies: [
+      {
+        sku: "AM-FT28-WH",
+        dieNo: "D-1042",
+        spec: { capType: "Flip-top", diameter: "28", shape: "กลม", color: "ขาว", colorDosage: "3%", surface: "Gloss", material: "PP", feature: "ไม่มี", waste: "3" },
+        tiers: [{ moq: "100k", price: 1.9 }, { moq: "300k", price: 1.82 }],
+      },
+      {
+        sku: "AM-DT35-CL",
+        dieNo: "D-1088",
+        spec: { capType: "Disc-top", diameter: "35", shape: "กลม", color: "ใส", colorDosage: "2%", surface: "Gloss", material: "PP", feature: "ไม่มี", waste: "3.5" },
+        tiers: [{ moq: "100k", price: 2.14 }],
+      },
+    ],
+  },
   { id: "cl-pg-tp", name: "P&G ดีลตรง (Berry)", type: "client", customer: "P&G (ยาสีฟัน)", tiers: [{ moq: "100k", price: 1.75 }] },
-  { id: "dom-thaicap", name: "ไทยแคป", type: "domestic", customer: "*", tiers: [{ moq: "50k", price: 2.1 }, { moq: "100k", price: 1.95 }, { moq: "200k", price: 1.85 }] },
-  { id: "dom-siam", name: "สยามพลาสติก", type: "domestic", customer: "*", tiers: [{ moq: "100k", price: 2.0 }, { moq: "250k", price: 1.88 }] },
-  { id: "imp-zj", name: "Zhejiang Cap Co.", type: "import", customer: "*", tiers: [{ moq: "100k", price: 1.6 }, { moq: "300k", price: 1.45 }], dutyPct: 5, shipPerUnit: 0.12 },
-  { id: "self-kim", name: "ผลิตเอง — Kim Pack", type: "self", customer: "*", tiers: [{ moq: "—", price: 1.75 }] },
+  {
+    id: "dom-thaicap",
+    name: "ไทยแคป",
+    type: "domestic",
+    customer: "*",
+    tiers: [{ moq: "50k", price: 2.1 }, { moq: "100k", price: 1.95 }, { moq: "200k", price: 1.85 }],
+    dies: [
+      {
+        sku: "TC-FT28-STD",
+        dieNo: "TC-28A",
+        spec: { capType: "Flip-top", diameter: "28", shape: "กลม", color: "ขาว", colorDosage: "3%", surface: "Gloss", material: "PP", feature: "ไม่มี", waste: "4" },
+        tiers: [{ moq: "50k", price: 2.1 }, { moq: "100k", price: 1.95 }, { moq: "200k", price: 1.85 }],
+      },
+      {
+        sku: "TC-SC22-BLK",
+        dieNo: "TC-22S",
+        spec: { capType: "Screw", diameter: "22", shape: "กลม", color: "ดำ", colorDosage: "4.5%", surface: "Matte", material: "HDPE", feature: "ไม่มี", waste: "4" },
+        tiers: [{ moq: "50k", price: 1.7 }, { moq: "100k", price: 1.55 }],
+      },
+    ],
+  },
+  {
+    id: "dom-siam",
+    name: "สยามพลาสติก",
+    type: "domestic",
+    customer: "*",
+    tiers: [{ moq: "100k", price: 2.0 }, { moq: "250k", price: 1.88 }],
+    dies: [
+      {
+        sku: "SP-FT35-WH",
+        dieNo: "SP-35F",
+        spec: { capType: "Flip-top", diameter: "35", shape: "กลม", color: "ขาว", colorDosage: "3%", surface: "Soft touch", material: "PP", feature: "Hot stamp", waste: "4.5" },
+        tiers: [{ moq: "100k", price: 2.0 }, { moq: "250k", price: 1.88 }],
+      },
+    ],
+  },
+  {
+    id: "imp-zj",
+    name: "Zhejiang Cap Co.",
+    type: "import",
+    customer: "*",
+    tiers: [{ moq: "100k", price: 1.6 }, { moq: "300k", price: 1.45 }],
+    dutyPct: 5,
+    shipPerUnit: 0.12,
+    dies: [
+      {
+        sku: "ZJ-SC28-WH",
+        dieNo: "ZJ-28",
+        spec: { capType: "Screw", diameter: "28", shape: "กลม", color: "ขาว", colorDosage: "2%", surface: "Gloss", material: "PP", feature: "ไม่มี", waste: "5" },
+        tiers: [{ moq: "100k", price: 1.6 }, { moq: "300k", price: 1.45 }],
+      },
+      {
+        sku: "ZJ-NZ15",
+        dieNo: "ZJ-15N",
+        spec: { capType: "Nozzle", diameter: "15", shape: "กลม", color: "ขาว", colorDosage: "2%", surface: "Gloss", material: "PP", orifice: "1.5", feature: "ไม่มี", waste: "5" },
+        tiers: [{ moq: "100k", price: 1.35 }, { moq: "300k", price: 1.2 }],
+      },
+    ],
+  },
+  {
+    id: "self-kim",
+    name: "ผลิตเอง — Kim Pack",
+    type: "self",
+    customer: "*",
+    tiers: [{ moq: "—", price: 1.75 }],
+    dies: [
+      {
+        sku: "KP-FT28-WH",
+        dieNo: "KP-28F",
+        spec: { capType: "Flip-top", diameter: "28", shape: "กลม", color: "ขาว", colorDosage: "3%", surface: "Gloss", material: "PP", feature: "ไม่มี", waste: "3" },
+        tiers: [{ moq: "50k", price: 1.85 }, { moq: "100k", price: 1.75 }, { moq: "300k", price: 1.62 }],
+      },
+      {
+        sku: "KP-SC22-PCR",
+        dieNo: "KP-22S",
+        spec: { capType: "Screw", diameter: "22", shape: "กลม", color: "ตามสั่ง", colorDosage: "5%", surface: "Matte", material: "PCR", feature: "ไม่มี", waste: "3.5" },
+        tiers: [{ moq: "50k", price: 2.0 }, { moq: "100k", price: 1.9 }],
+      },
+    ],
+  },
 ];
 
 export const capCustomers = ["P&G (ยาสระผม)", "P&G (ยาสีฟัน)"];
