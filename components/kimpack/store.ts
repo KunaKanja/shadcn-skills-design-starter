@@ -709,6 +709,48 @@ function widthOf(diaName: unknown): number {
   return r ? num(r.width) : 0;
 }
 
+// Per-customer MOQ tier set (item 10) — active rows of the moq settings section
+// for this customer, falling back to the default PRICE_MOQ_TIERS when none.
+export function getCustomerMoqTiers(customer: string): string[] {
+  const tiers = getSettingRows("moq")
+    .filter((r) => String(r.customer) === customer && String(r.status ?? "เปิดใช้งาน") !== "ปิดใช้งาน")
+    .map((r) => String(r.name))
+    .filter(Boolean);
+  return tiers.length ? tiers : [...PRICE_MOQ_TIERS];
+}
+
+// ── Price detail note + attachment (item 16) — persisted per price structure
+// (customer×ปี×ไตรมาส). File is stored as a data URL so it survives reloads.
+export type PriceMeta = { note: string; fileName: string; fileData: string };
+const PRICE_META_KEY = "kimpack.price.meta"; // blob: Record<key, PriceMeta>
+const EMPTY_PRICE_META: PriceMeta = { note: "", fileName: "", fileData: "" };
+
+export function priceMetaKey(customer: string, year: string, quarter: string): string {
+  return `${customer}__${year}__${quarter}`;
+}
+function readPriceMetaBlob(): Record<string, PriceMeta> {
+  if (typeof window === "undefined") return {};
+  try {
+    return JSON.parse(window.localStorage.getItem(PRICE_META_KEY) ?? "{}") as Record<string, PriceMeta>;
+  } catch {
+    return {};
+  }
+}
+export function getPriceMeta(key: string): PriceMeta {
+  return readPriceMetaBlob()[key] ?? EMPTY_PRICE_META;
+}
+export function setPriceMeta(key: string, meta: PriceMeta): void {
+  if (typeof window === "undefined") return;
+  const blob = { ...readPriceMetaBlob(), [key]: meta };
+  window.localStorage.setItem(PRICE_META_KEY, JSON.stringify(blob));
+}
+
+// Scalar ค่า of a ตัวแปรโครงสร้างราคารวม variable (item 9), e.g. ICIS Index.
+export function getPriceVarValue(name: string): number {
+  const row = getSettingRows("total-price-parameters").find((r) => String(r.name) === name);
+  return row ? Number(row.value) || 0 : 0;
+}
+
 // Investment ฿/หลอด (PMT-amortised) for a customer×ปี×ไตรมาส — summed across
 // matching investment records, 0 when none (item 4).
 export function getInvestmentPerUnit(customer: string, year: string, quarter: string): number {
@@ -747,9 +789,10 @@ export function buildQuarterCost(customer: string, year: string, quarter: string
   const capTiers = caps[0]?.tiers;
   const invPerUnit = getInvestmentPerUnit(customer, year, quarter); // item 4
 
+  const moqTiers = getCustomerMoqTiers(customer); // item 10 — per-customer MOQ set
   const printBlockTiers = pr?.blocks?.[0]?.tiers;
   const printing: number[] = [], web: number[] = [], tube: number[] = [], cap: number[] = [];
-  for (const m of PRICE_MOQ_TIERS) {
+  for (const m of moqTiers) {
     const target = moqNum(m);
     const perSqm = tierValue(printBlockTiers, target, (t) => num(t.costPerSqm));
     const printPerTube = tubesPerSqm > 0 ? perSqm / tubesPerSqm : perSqm;
@@ -762,9 +805,10 @@ export function buildQuarterCost(customer: string, year: string, quarter: string
   return {
     id: `real-${customer}-${year}-${quarter}`,
     customer, year, quarter,
-    webIcisPct: 0, // TODO(item 9): pull ICIS Index from total-price master data
+    webIcisPct: getPriceVarValue("ICIS Index"), // item 9 — from total-price master data
     components: { printing, web, tube, cap },
     marginPct: [18, 15, 12, 12],
     wastePct: [6, 5, 4, 4],
+    moqTiers, // item 10
   };
 }

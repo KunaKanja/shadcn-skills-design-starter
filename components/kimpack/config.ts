@@ -236,12 +236,27 @@ const SIMPLE_COLS: Column[] = [
   { key: "name", label: "ชื่อ" },
   { key: "status", label: "สถานะ" },
 ];
+// Total-price variables (item 9) add a scalar ค่า column (e.g. ICIS Index = 3),
+// since numeric parameters have no value slot in the plain VAR_COLS model.
+const TOTAL_VAR_COLS: Column[] = [
+  { key: "name", label: "ชื่อตัวแปร" },
+  { key: "kind", label: "ชนิดของตัวแปร" },
+  { key: "value", label: "ค่า" },
+  { key: "units", label: "จำนวนหน่วยของตัวแปร" },
+  { key: "status", label: "สถานะ" },
+];
 
 // Seed the option sub-table of a "ตัวเลือก" variable (item 5) — JSON-encoded on
 // row.options; the settings form + getOptions() decode it. units = option count.
 const optionSeed = (...names: string[]): string =>
   JSON.stringify(names.map((n) => ({ name: n, status: "เปิดใช้งาน" })));
 const YESNO = ["มี", "ไม่มี"];
+// Web Color palette (item 13) — shared by Color 1/2/3; prototype default.
+const WEB_COLORS = ["ขาว", "ดำ", "ใส", "เงิน", "ทอง", "แดง", "น้ำเงิน", "เขียว", "เหลือง", "ตามสั่ง"];
+
+// Single source of the 4 customer types (item 11) — customers form dropdown +
+// every structure form share this list.
+export const CUSTOMER_TYPES = ["ลูกค้าทั่วไป", "ลูกค้าปลีก", "ลูกค้าพิเศษ", "ลูกค้าสถาบัน"];
 
 const SETTINGS: Record<string, ListConfig> = {
   "printing-parameters": {
@@ -259,7 +274,7 @@ const SETTINGS: Record<string, ListConfig> = {
       { name: "จำนวนสี", kind: "ป้อนข้อความ", units: 0, status: "เปิดใช้งาน" },
       { name: "ประเภทการพิมพ์", kind: "ตัวเลือก", units: 6, status: "เปิดใช้งาน", options: optionSeed("Offset", "Silkscreen", "Digital", "Gravure", "Flexo", "Letterpress") },
       { name: "เคลือบเงา", kind: "ตัวเลือก", units: 4, status: "เปิดใช้งาน", options: optionSeed("Matte", "Gloss", "Soft touch", "Spot UV") },
-      { name: "Slikscreen", kind: "ตัวเลือก", units: 2, status: "เปิดใช้งาน", options: optionSeed(...YESNO) },
+      { name: "Silkscreen", kind: "ตัวเลือก", units: 2, status: "เปิดใช้งาน", options: optionSeed(...YESNO) },
       { name: "Cold stamp", kind: "ตัวเลือก", units: 2, status: "เปิดใช้งาน", options: optionSeed(...YESNO) },
       { name: "Hot stamp", kind: "ตัวเลือก", units: 2, status: "เปิดใช้งาน", options: optionSeed(...YESNO) },
       { name: "Hologram", kind: "ตัวเลือก", units: 2, status: "เปิดใช้งาน", options: optionSeed(...YESNO) },
@@ -280,8 +295,8 @@ const SETTINGS: Record<string, ListConfig> = {
     rows: [
       { name: "P&G (ยาสีฟัน)", type: "ลูกค้าพิเศษ", status: "เปิดใช้งาน" },
       { name: "P&G (ยาสระผม)", type: "ลูกค้าทั่วไป", status: "เปิดใช้งาน" },
-      { name: "ลูกค้าตัวอย่าง 2", type: "ลูกค้าพิเศษ", status: "ปิดใช้งาน" },
-      { name: "ลูกค้าตัวอย่าง 1", type: "ลูกค้าทั่วไป", status: "เปิดใช้งาน" },
+      { name: "ลูกค้าตัวอย่าง 2", type: "ลูกค้าปลีก", status: "ปิดใช้งาน" },
+      { name: "ลูกค้าตัวอย่าง 1", type: "ลูกค้าสถาบัน", status: "เปิดใช้งาน" },
     ],
   },
   users: {
@@ -311,9 +326,11 @@ const SETTINGS: Record<string, ListConfig> = {
       { name: "Layers 2", kind: "ตัวเลือก", units: 6, status: "เปิดใช้งาน", options: optionSeed("Non EVOH", "EVOH 5 mc.", "EVOH 8 mc.", "EVOH 15 mc.", "EVOH 20 mc.", "EVOH 25 mc.") },
       { name: "Layers 3", kind: "ตัวเลือก", units: 1, status: "เปิดใช้งาน", options: optionSeed("PCR") },
       { name: "Total Thickness", kind: "ตัวเลือก", units: 17, status: "เปิดใช้งาน", options: optionSeed("200/12", "250/12", "302/12", "350/12", "285/20", "175", "210", "220", "240", "250", "280", "300", "340", "350", "380", "400", "420") },
-      { name: "Color 1", kind: "ป้อนข้อความ", units: 0, status: "เปิดใช้งาน" },
-      { name: "Color 2", kind: "ตัวเลือก", units: 1, status: "เปิดใช้งาน", options: optionSeed("Recycle") },
-      { name: "Color 3", kind: "ตัวเลือก", units: 1, status: "เปิดใช้งาน", options: optionSeed("PCR") },
+      // item 13 — Color 1/2/3 share a full color palette (prototype default,
+      // pending Kim Pack's real color master). Color % stays a numeric input.
+      { name: "Color 1", kind: "ตัวเลือก", units: 10, status: "เปิดใช้งาน", options: optionSeed(...WEB_COLORS) },
+      { name: "Color 2", kind: "ตัวเลือก", units: 10, status: "เปิดใช้งาน", options: optionSeed(...WEB_COLORS) },
+      { name: "Color 3", kind: "ตัวเลือก", units: 10, status: "เปิดใช้งาน", options: optionSeed(...WEB_COLORS) },
       { name: "Color %", kind: "ป้อนข้อความ", units: 0, status: "เปิดใช้งาน" },
       { name: "Web Add-on", kind: "ตัวเลือก", units: 3, status: "เปิดใช้งาน" },
     ],
@@ -358,10 +375,23 @@ const SETTINGS: Record<string, ListConfig> = {
     title: "ตัวแปรโครงสร้างราคารวม",
     filters: [{ key: "status", allLabel: "สถานะทั้งหมด" }],
     cta: "เพิ่มตัวแปร",
-    columns: VAR_COLS,
+    columns: TOTAL_VAR_COLS,
+    // 11 total-price-structure variables (item 9) + the existing Margin/Export.
+    // ICIS Index (ค่า) drives webIcisPct in buildQuarterCost. Type variables with
+    // no known option list yet are left empty for the user to fill in the form.
     rows: [
-      { name: "Margin %", kind: "ป้อนข้อความ", units: 0, status: "เปิดใช้งาน" },
-      { name: "ICIS Index", kind: "ป้อนข้อความ", units: 0, status: "เปิดใช้งาน" },
+      { name: "ลักษณะการเดินหลอด", kind: "ตัวเลือก", units: 0, status: "เปิดใช้งาน" },
+      { name: "ประเภท Shoulder", kind: "ตัวเลือก", units: 3, status: "เปิดใช้งาน", options: optionSeed("standard", "oval", "flat") },
+      { name: "การปิดหลอด", kind: "ตัวเลือก", units: 0, status: "เปิดใช้งาน" },
+      { name: "ลักษณะฝา", kind: "ตัวเลือก", units: 3, status: "เปิดใช้งาน", options: optionSeed("Hot stamp", "Cold stamp", "ไม่มี") },
+      { name: "ค่าทำหลอด", kind: "ป้อนข้อความ", value: "", units: 0, status: "เปิดใช้งาน" },
+      { name: "ค่า expense", kind: "ป้อนข้อความ", value: "", units: 0, status: "เปิดใช้งาน" },
+      { name: "ค่าฝา", kind: "ป้อนข้อความ", value: "", units: 0, status: "เปิดใช้งาน" },
+      { name: "ค่า Shrink", kind: "ป้อนข้อความ", value: "", units: 0, status: "เปิดใช้งาน" },
+      { name: "ค่าชุปฝา", kind: "ป้อนข้อความ", value: "", units: 0, status: "เปิดใช้งาน" },
+      { name: "Code and color cap", kind: "ตัวเลือก", units: 0, status: "เปิดใช้งาน" },
+      { name: "ICIS Index", kind: "ป้อนข้อความ", value: "3", units: 0, status: "เปิดใช้งาน" },
+      { name: "Margin %", kind: "ป้อนข้อความ", value: "", units: 0, status: "เปิดใช้งาน" },
       { name: "Export Cost", kind: "ตัวเลือก", units: 4, status: "เปิดใช้งาน" },
     ],
   },
@@ -404,16 +434,27 @@ const SETTINGS: Record<string, ListConfig> = {
   },
   moq: {
     title: "ตั้งค่า MOQ",
-    filters: [{ key: "status", allLabel: "สถานะทั้งหมด" }],
+    // Per-customer MOQ tier sets (item 10) — filter by ลูกค้า to manage one set.
+    filters: [
+      { key: "customer", allLabel: "ลูกค้าทั้งหมด" },
+      { key: "status", allLabel: "สถานะทั้งหมด" },
+    ],
     cta: "เพิ่ม MOQ",
-    columns: SIMPLE_COLS,
+    columns: [
+      { key: "customer", label: "ลูกค้า" },
+      { key: "name", label: "MOQ" },
+      { key: "status", label: "สถานะ" },
+    ],
     rows: [
-      { name: "5,000", status: "เปิดใช้งาน" },
-      { name: "10,000", status: "เปิดใช้งาน" },
-      { name: "20,000", status: "เปิดใช้งาน" },
-      { name: "25,000", status: "เปิดใช้งาน" },
-      { name: "50,000", status: "เปิดใช้งาน" },
-      { name: "100,000", status: "เปิดใช้งาน" },
+      // ลูกค้าทั่วไป — 4 tiers
+      { customer: "P&G (ยาสระผม)", name: "5,000", status: "เปิดใช้งาน" },
+      { customer: "P&G (ยาสระผม)", name: "10,000", status: "เปิดใช้งาน" },
+      { customer: "P&G (ยาสระผม)", name: "20,000", status: "เปิดใช้งาน" },
+      { customer: "P&G (ยาสระผม)", name: "25,000", status: "เปิดใช้งาน" },
+      // ลูกค้าพิเศษ — 3 tiers
+      { customer: "P&G (ยาสีฟัน)", name: "50,000", status: "เปิดใช้งาน" },
+      { customer: "P&G (ยาสีฟัน)", name: "100,000", status: "เปิดใช้งาน" },
+      { customer: "P&G (ยาสีฟัน)", name: "300,000", status: "เปิดใช้งาน" },
     ],
   },
 };
@@ -450,7 +491,7 @@ const FORM: Record<string, FormConfig> = {
           { label: "จำนวนสี", type: "text", required: true },
           { label: "ประเภทการพิมพ์", type: "select", required: true },
           { label: "เคลือบเงา", type: "select", required: true },
-          { label: "Slikscreen", type: "select", required: true },
+          { label: "Silkscreen", type: "select", required: true },
           { label: "Cold stamp", type: "select", required: true },
           { label: "Hot stamp", type: "select", required: true },
           { label: "Hologram", type: "select", required: true },
@@ -696,9 +737,10 @@ export type QuarterCost = {
   year: string;
   quarter: string;
   webIcisPct: number; // ICIS Net Change % applied to the Web component
-  components: Record<PriceComponentKey, number[]>; // net ฿/หลอด, aligned to PRICE_MOQ_TIERS
+  components: Record<PriceComponentKey, number[]>; // net ฿/หลอด, aligned to moqTiers
   marginPct: number[]; // %กำไร per MOQ
   wastePct: number[]; // %Variable Waste per MOQ
+  moqTiers?: string[]; // per-customer MOQ set (item 10); defaults to PRICE_MOQ_TIERS
 };
 
 export const quarterCosts: QuarterCost[] = [
@@ -751,15 +793,18 @@ export type AssembledTier = {
 };
 
 // Assemble per-MOQ prices. margin/waste can be overridden (editable on the page).
+// MOQ axis is the record's per-customer set (item 10); seed component arrays clamp
+// to their last value when a customer defines more tiers than the seed carries.
 export function assembleQuarter(qc: QuarterCost, marginPct?: number[], wastePct?: number[]): AssembledTier[] {
-  return PRICE_MOQ_TIERS.map((moq, i) => {
-    const printing = qc.components.printing[i] ?? 0;
-    const web = (qc.components.web[i] ?? 0) * (1 + (qc.webIcisPct || 0) / 100);
-    const tube = qc.components.tube[i] ?? 0;
-    const cap = qc.components.cap[i] ?? 0;
+  const at = (arr: number[], i: number) => arr[i] ?? arr[arr.length - 1] ?? 0;
+  return (qc.moqTiers ?? PRICE_MOQ_TIERS).map((moq, i) => {
+    const printing = at(qc.components.printing, i);
+    const web = at(qc.components.web, i) * (1 + (qc.webIcisPct || 0) / 100);
+    const tube = at(qc.components.tube, i);
+    const cap = at(qc.components.cap, i);
     const subtotal = printing + web + tube + cap;
-    const w = (wastePct ?? qc.wastePct)[i] ?? 0;
-    const m = (marginPct ?? qc.marginPct)[i] ?? 0;
+    const w = at(wastePct ?? qc.wastePct, i);
+    const m = at(marginPct ?? qc.marginPct, i);
     const beforeAdjust = subtotal * (1 + w / 100) * (1 + m / 100);
     return { moq, printing, web, tube, cap, subtotal, wastePct: w, marginPct: m, beforeAdjust };
   });
@@ -859,7 +904,7 @@ export const COMPARE_MODULES: { module: string; parts: CmpPart[] }[] = [
         key: "printAddon", label: "Printing Add-on", spec: "งานตกแต่ง",
         price: { toothpaste: 0.8, shampoo: 0.8, sample1: 0.8 },
         fields: [
-          { label: "Slikscreen", values: { toothpaste: "-", shampoo: "มี", sample1: "มี" } },
+          { label: "Silkscreen", values: { toothpaste: "-", shampoo: "มี", sample1: "มี" } },
           { label: "Cold stamp", values: { toothpaste: "มี", shampoo: "มี", sample1: "มี" } },
           { label: "Hot stamp", values: { toothpaste: "ไม่มี", shampoo: "ไม่มี", sample1: "ไม่มี" } },
           { label: "Hologram", values: { toothpaste: "-", shampoo: "ไม่มี", sample1: "ไม่มี" } },
@@ -1214,7 +1259,7 @@ export const TUBE_ADDONS = ["Top Seal", "Cap Closed", "ค่าใช้ Micros
 // Printing Add-on items (การตั้ง Add-on หน้าข้อมูลการพิมพ์) — each stores ฿/หลอด
 // (not just มี/ไม่มี). Silver Ink / Primer-Coating / Others extend the real app's set.
 export const PRINTING_ADDONS = [
-  "Slikscreen", "Cold stamp", "Hot stamp", "Hologram", "Silver Ink", "Primer/Coating", "Others",
+  "Silkscreen", "Cold stamp", "Hot stamp", "Hologram", "Silver Ink", "Primer/Coating", "Others",
 ];
 
 // ── Phase 3 · Module F — Quotation output (general customers only · BRU-9) ────

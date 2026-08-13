@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, Lock, Plus, Trash2 } from "lucide-react";
 
-import { baht, settingsSeed } from "./config";
+import { baht, settingsSeed, CUSTOMER_TYPES } from "./config";
 import {
   getSettingsBlobSnapshot,
   getSettingsBlobServer,
@@ -31,7 +31,6 @@ import {
 } from "@/components/ui/select";
 
 // Option sets mirror the real app (ตั้งค่าตัวแปร drives these; static here for the prototype).
-const CUSTOMER_TYPES = ["ลูกค้าทั่วไป", "ลูกค้าปลีก", "ลูกค้าพิเศษ", "ลูกค้าสถาบัน"];
 const CUSTOMERS = ["P&G (ยาสีฟัน)", "P&G (ยาสระผม)", "ลูกค้าตัวอย่าง 1"];
 const YEARS = ["2026", "2027", "2028", "2029", "2030", "2031"];
 const QUARTERS = ["Q1", "Q2", "Q3", "Q4"];
@@ -41,8 +40,8 @@ const LAYERS1 = ["LLDPE", "LLDPE-HDPE", "MLLDPE", "MLLDPE-HDPE", "MLLDPE-HDPE-EX
 const LAYERS2 = ["Non EVOH", "EVOH 5 mc.", "EVOH 8 mc.", "EVOH 15 mc.", "EVOH 20 mc.", "EVOH 25 mc."];
 const LAYERS3 = ["PCR"];
 const THICKNESS = ["200/12", "250/12", "302/12", "350/12", "285/20", "175", "210", "220", "240", "250", "280", "300", "340", "350", "380", "400", "420"];
-const COLOR2 = ["Recycle"];
-const COLOR3 = ["PCR"];
+// Color 1/2/3 share one palette; real list comes from ตัวแปร Web master data (item 13).
+const WEB_COLORS = ["ขาว", "ดำ", "ใส", "เงิน", "ทอง", "แดง", "น้ำเงิน", "เขียว", "เหลือง", "ตามสั่ง"];
 
 type Spec = {
   id: string;
@@ -253,9 +252,9 @@ export function KimpackWebForm() {
 
               <p className="mb-2 mt-5 text-sm font-medium">Group 2</p>
               <div className="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-3">
-                <TxtField label="Color 1" value={s.color1} onChange={(v) => patchSpec(li, si, { color1: v })} />
-                <SelField label="Color 2" options={webVarOpts("Color 2", COLOR2)} value={s.color2} onChange={(v) => patchSpec(li, si, { color2: v })} />
-                <SelField label="Color 3" options={webVarOpts("Color 3", COLOR3)} value={s.color3} onChange={(v) => patchSpec(li, si, { color3: v })} />
+                <SelField label="Color 1" options={webVarOpts("Color 1", WEB_COLORS)} value={s.color1} onChange={(v) => patchSpec(li, si, { color1: v })} />
+                <SelField label="Color 2" options={webVarOpts("Color 2", WEB_COLORS)} value={s.color2} onChange={(v) => patchSpec(li, si, { color2: v })} />
+                <SelField label="Color 3" options={webVarOpts("Color 3", WEB_COLORS)} value={s.color3} onChange={(v) => patchSpec(li, si, { color3: v })} />
                 <TxtField label="Color %" value={s.colorPct} onChange={(v) => patchSpec(li, si, { colorPct: v })} />
               </div>
 

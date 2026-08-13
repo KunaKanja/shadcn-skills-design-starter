@@ -17,12 +17,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { TUBE_ADDONS } from "./config";
+import { TUBE_ADDONS, CUSTOMER_TYPES } from "./config";
 import { getStructRecord, saveStructRecord, updateStructRecord, newStructId, timestampNow } from "./store";
 
 type AddonDraft = { custType: string; customer: string; year: string; quarter: string; addons: Record<string, { on: boolean; price: string }> };
 
-const CUSTOMER_TYPES = ["ลูกค้าทั่วไป", "ลูกค้าปลีก", "ลูกค้าพิเศษ", "ลูกค้าสถาบัน"];
 const CUSTOMERS = ["P&G (ยาสีฟัน)", "P&G (ยาสระผม)", "ลูกค้าตัวอย่าง 1"];
 const YEARS = ["2026", "2027", "2028", "2029", "2030", "2031"];
 const QUARTERS = ["Q1", "Q2", "Q3", "Q4"];

@@ -10,6 +10,7 @@ import {
   Printer,
   TrendingDown,
   TrendingUp,
+  X,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -39,7 +40,14 @@ import {
   type PriceComponentKey,
   type Row,
 } from "./config";
-import { buildQuarterCost, getInvestmentPerUnit } from "./store";
+import {
+  buildQuarterCost,
+  getInvestmentPerUnit,
+  getCustomerMoqTiers,
+  getPriceMeta,
+  setPriceMeta,
+  priceMetaKey,
+} from "./store";
 
 const setAt = (arr: number[], i: number, v: string) =>
   arr.map((x, j) => (j === i ? (v === "" ? 0 : Number(v) || 0) : x));
@@ -50,8 +58,10 @@ function PriceDetail({ row }: { row: Row }) {
   const quarter = String(row.quarter ?? "-");
   const name = String(row.name ?? "-");
   // Prefer costs assembled from real saved records (item 2); fall back to seed.
+  // Either way the MOQ axis follows the customer's tier set (item 10).
   const built = buildQuarterCost(customer, year, quarter);
-  const qc = built ?? findQuarterCost(customer, year, quarter);
+  const seed = findQuarterCost(customer, year, quarter);
+  const qc = built ?? (seed ? { ...seed, moqTiers: getCustomerMoqTiers(customer) } : undefined);
   const isSeed = !built;
 
   // %กำไร / %Variable Waste editable per MOQ (item 3.3) — session-only in the modal.
@@ -76,9 +86,36 @@ function PriceDetail({ row }: { row: Row }) {
   const fromReal = !isSeed;
 
   const [openMoq, setOpenMoq] = useState<string | null>(null);
-  const [note, setNote] = useState("");
-  const [fileName, setFileName] = useState("");
+  // หมายเหตุ + แนบไฟล์ persisted per price structure (item 16).
+  const metaKey = priceMetaKey(customer, year, quarter);
+  const initMeta = getPriceMeta(metaKey);
+  const [note, setNote] = useState(initMeta.note);
+  const [fileName, setFileName] = useState(initMeta.fileName);
+  const [fileData, setFileData] = useState(initMeta.fileData);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  function saveNote(v: string) {
+    setNote(v);
+    setPriceMeta(metaKey, { note: v, fileName, fileData });
+  }
+  function onPickFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const data = String(reader.result ?? "");
+      setFileName(f.name);
+      setFileData(data);
+      setPriceMeta(metaKey, { note, fileName: f.name, fileData: data });
+    };
+    reader.readAsDataURL(f);
+  }
+  function clearFile() {
+    setFileName("");
+    setFileData("");
+    if (fileRef.current) fileRef.current.value = "";
+    setPriceMeta(metaKey, { note, fileName: "", fileData: "" });
+  }
 
   function subLines(key: PriceComponentKey, compVal: number) {
     const g = struct?.groups.find((gr) => gr.key === key);
@@ -245,22 +282,32 @@ function PriceDetail({ row }: { row: Row }) {
 
       <div className="mt-2 flex flex-col gap-1.5">
         <Label htmlFor="price-note" className="text-sm">หมายเหตุ</Label>
-        <Textarea id="price-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="บันทึกหมายเหตุสำหรับโครงสร้างราคานี้" />
+        <Textarea id="price-note" value={note} onChange={(e) => saveNote(e.target.value)} placeholder="บันทึกหมายเหตุสำหรับโครงสร้างราคานี้" />
       </div>
 
       <div className="flex flex-col gap-1.5">
         <Label className="text-sm">แนบไฟล์</Label>
-        <div className="flex items-center gap-2">
-          <input
-            ref={fileRef}
-            type="file"
-            className="hidden"
-            onChange={(e) => setFileName(e.target.files?.[0]?.name ?? "")}
-          />
+        <div className="flex flex-wrap items-center gap-2">
+          <input ref={fileRef} type="file" className="hidden" onChange={onPickFile} />
           <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()}>
-            <Paperclip className="size-4" />เลือกไฟล์
+            <Paperclip className="size-4" />{fileName ? "เปลี่ยนไฟล์" : "เลือกไฟล์"}
           </Button>
-          <span className="text-sm text-muted-foreground">{fileName || "ยังไม่ได้แนบไฟล์"}</span>
+          {fileName ? (
+            <>
+              {fileData ? (
+                <a href={fileData} download={fileName} className="text-sm font-medium text-primary underline underline-offset-2">
+                  {fileName}
+                </a>
+              ) : (
+                <span className="text-sm">{fileName}</span>
+              )}
+              <Button variant="ghost" size="icon" aria-label="ลบไฟล์แนบ" onClick={clearFile}>
+                <X className="size-4" />
+              </Button>
+            </>
+          ) : (
+            <span className="text-sm text-muted-foreground">ยังไม่ได้แนบไฟล์</span>
+          )}
         </div>
       </div>
 

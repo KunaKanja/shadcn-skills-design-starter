@@ -24,7 +24,7 @@ const DEFAULT_OPTIONS: Record<string, string[]> = {
   ชื่อลูกค้า: ["P&G (ยาสีฟัน)", "P&G (ยาสระผม)", "ลูกค้าตัวอย่าง 1", "ลูกค้าตัวอย่าง 2"],
   ประเภทการพิมพ์: ["Offset", "Silkscreen", "Digital", "Gravure", "Flexo", "Letterpress"],
   เคลือบเงา: ["Matte", "Gloss", "Soft touch", "Spot UV"],
-  Slikscreen: ["มี", "ไม่มี"],
+  Silkscreen: ["มี", "ไม่มี"],
   "Cold stamp": ["มี", "ไม่มี"],
   "Hot stamp": ["มี", "ไม่มี"],
   Hologram: ["มี", "ไม่มี"],

@@ -15,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { getSettingsConfig, settingsColumns, type Row } from "./config";
+import { getSettingsConfig, settingsColumns, CUSTOMER_TYPES, type Row } from "./config";
 import {
   addSettingRow,
   updateSettingRow,
@@ -91,6 +91,10 @@ export function KimpackSettingsForm({ section }: { section: string }) {
     }
     if (c.key === "kind") {
       return <SelField label={c.label} options={KIND_OPTS} value={v} onChange={(x) => set(c.key, x)} />;
+    }
+    // ประเภทลูกค้า — locked to the 4 canonical types (item 11).
+    if (c.key === "type") {
+      return <SelField label={c.label} options={CUSTOMER_TYPES} value={v} onChange={(x) => set(c.key, x)} />;
     }
     // จำนวนหน่วยของตัวแปร — auto-computed & read-only for a "ตัวเลือก" variable.
     if (c.key === "units" && isOption) {

@@ -40,7 +40,7 @@ import {
   baht,
   type AdjustmentEntry,
 } from "./config";
-import { buildQuarterCost } from "./store";
+import { buildQuarterCost, getCustomerMoqTiers } from "./store";
 
 export function KimpackSummaryPage() {
   const [id, setId] = useState(quarterCosts[0].id);
@@ -63,7 +63,8 @@ export function KimpackSummaryPage() {
 
   // Prefer real saved records over seed for this quarter (item 2).
   const real = useMemo(() => buildQuarterCost(qc.customer, qc.year, qc.quarter), [qc]);
-  const src = real ?? qc;
+  // item 10 — per-customer MOQ; memoised so the seed fallback object is stable.
+  const src = useMemo(() => real ?? { ...qc, moqTiers: getCustomerMoqTiers(qc.customer) }, [real, qc]);
   const rows = useMemo(() => assembleQuarter(src, margin, waste), [src, margin, waste]);
   const prev = useMemo(() => {
     const pq = PREV_QUARTER[qc.quarter];

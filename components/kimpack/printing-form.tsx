@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, Lock, Plus, Trash2 } from "lucide-react";
@@ -29,10 +29,14 @@ import {
   updateStructRecord,
   newStructId,
   timestampNow,
+  getSettingsBlobSnapshot,
+  getSettingsBlobServer,
+  subscribeSettings,
+  parseVarOptions,
 } from "./store";
+import { CUSTOMER_TYPES, settingsSeed } from "./config";
 
 const SLOT = "printing";
-const CUSTOMER_TYPES = ["ลูกค้าทั่วไป", "ลูกค้าปลีก", "ลูกค้าพิเศษ", "ลูกค้าสถาบัน"];
 const CUSTOMERS = ["P&G (ยาสีฟัน)", "P&G (ยาสระผม)", "ลูกค้าตัวอย่าง 1"];
 const YEARS = ["2026", "2027", "2028", "2029", "2030", "2031"];
 const QUARTERS = ["Q1", "Q2", "Q3", "Q4"];
@@ -115,6 +119,21 @@ export function KimpackPrintingForm() {
 
   const title = editing ? "แก้ไขข้อมูลการพิมพ์" : copying ? "คัดลอกข้อมูลการพิมพ์" : "ตั้งข้อมูลการพิมพ์";
   const patchBlock = (bi: number, p: Partial<Block>) => setBlocks((a) => a.map((b, i) => (i === bi ? { ...b, ...p } : b)));
+
+  // ประเภทการพิมพ์ / เคลือบเงา options from ตัวแปรการพิมพ์ master data (item 14),
+  // falling back to the built-in list when a variable has no active options.
+  const blob = useSyncExternalStore(subscribeSettings, getSettingsBlobSnapshot, getSettingsBlobServer);
+  const printVars = useMemo(() => blob["printing-parameters"] ?? settingsSeed("printing-parameters"), [blob]);
+  const printVarOpts = useMemo(() => {
+    return (name: string, fallback: string[]) => {
+      const row = printVars.find((r) => String(r.name) === name);
+      const opts = parseVarOptions(row)
+        .filter((o) => String(o.status ?? "เปิดใช้งาน") !== "ปิดใช้งาน")
+        .map((o) => o.name)
+        .filter(Boolean);
+      return opts.length ? opts : fallback;
+    };
+  }, [printVars]);
   const patchTier = (bi: number, ti: number, p: Partial<Tier>) =>
     setBlocks((a) => a.map((b, i) => (i === bi ? { ...b, tiers: b.tiers.map((t, j) => (j === ti ? { ...t, ...p } : t)) } : b)));
 
@@ -162,8 +181,8 @@ export function KimpackPrintingForm() {
           </div>
           <div className="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-3">
             <TxtField label="จำนวนสี" required value={b.colors} onChange={(v) => patchBlock(bi, { colors: v })} />
-            <SelField label="ประเภทการพิมพ์" required options={PRINT_TYPES} value={b.printType} onChange={(v) => patchBlock(bi, { printType: v })} />
-            <SelField label="เคลือบเงา" options={VARNISH} value={b.varnish} onChange={(v) => patchBlock(bi, { varnish: v })} />
+            <SelField label="ประเภทการพิมพ์" required options={printVarOpts("ประเภทการพิมพ์", PRINT_TYPES)} value={b.printType} onChange={(v) => patchBlock(bi, { printType: v })} />
+            <SelField label="เคลือบเงา" options={printVarOpts("เคลือบเงา", VARNISH)} value={b.varnish} onChange={(v) => patchBlock(bi, { varnish: v })} />
           </div>
 
           <p className="mb-2 mt-5 text-sm font-medium">ค่าพิมพ์ต่อ MOQ</p>

@@ -9,29 +9,65 @@ import {
   QUOTATION_COMPANY,
   QUOTATION_SUBJECT,
   QUOTATION_INTRO,
-  QUOTATION_MOQ_COLS,
   QUOTATION_TERMS,
   QUOTATION_SIGNERS,
   QUOTATION_NOTES,
-  quotationMoqPrices,
   buildQuotation,
+  findQuarterCost,
+  assembleQuarter,
   thaiDate,
   baht,
+  type AssembledTier,
 } from "./config";
+import { buildQuarterCost, getCustomerMoqTiers, findStructRecords } from "./store";
 
 export function QuotationPrint() {
   const sp = useSearchParams();
-  const q = buildQuotation({
-    name: sp.get("name") ?? undefined,
-    customer: sp.get("customer") ?? undefined,
-    year: sp.get("year") ?? undefined,
-    quarter: sp.get("quarter") ?? undefined,
-  });
+  const customer = sp.get("customer") ?? "-";
+  const year = sp.get("year") ?? "-";
+  const quarter = sp.get("quarter") ?? "-";
+  const q = buildQuotation({ name: sp.get("name") ?? undefined, customer, year, quarter });
 
-  const scenarios = q.adjustments.map((a) => {
-    const perTube = q.tubeBase * (1 + a.tube / 100) + q.capBase * (1 + a.cap / 100);
-    return { ...a, prices: quotationMoqPrices(perTube) };
-  });
+  // item 17 — real per-customer MOQ set + assembled per-MOQ prices (match /price).
+  const built = buildQuarterCost(customer, year, quarter);
+  const seedQc = findQuarterCost(customer, year, quarter);
+  const qc = built ?? (seedQc ? { ...seedQc, moqTiers: getCustomerMoqTiers(customer) } : undefined);
+  const tiers = qc ? assembleQuarter(qc) : [];
+  const moqCols = tiers.map((t) => t.moq);
+
+  // A scenario re-prices each tier with its tube/cap overlay %, then re-applies
+  // that tier's waste/margin — so the base scenario (0/0) equals /price's beforeAdjust.
+  const scenarioPrice = (t: AssembledTier, tubePct: number, capPct: number) => {
+    const sub = t.printing + t.web + t.tube * (1 + tubePct / 100) + t.cap * (1 + capPct / 100);
+    return sub * (1 + t.wastePct / 100) * (1 + t.marginPct / 100);
+  };
+  const scenarios = q.adjustments.map((a) => ({
+    ...a,
+    prices: tiers.map((t) => ({ moq: t.moq, price: scenarioPrice(t, a.tube, a.cap) })),
+  }));
+
+  // Product / web spec pulled from the real web structure record when present (item 17).
+  const webDraft = findStructRecords("web", { customer, year, quarter })[0]?.draft as
+    | { laminates?: { laminateWeb?: string; specs?: Record<string, string>[] }[] }
+    | undefined;
+  const wspec = webDraft?.laminates?.[0]?.specs?.[0];
+  const wlam = webDraft?.laminates?.[0]?.laminateWeb;
+  const layersLine = wspec ? [wspec.layer1, wspec.layer2, wspec.layer3].filter(Boolean).join(" / ") : "";
+  const colorLine = wspec ? [wspec.color1, wspec.color2, wspec.color3].filter(Boolean).join(" / ") : "";
+  const webSpec = wspec
+    ? [
+        [wlam, wspec.thickness].filter(Boolean).join(" "),
+        layersLine && `Layers: ${layersLine}`,
+        colorLine && `สี: ${colorLine}`,
+      ].filter((l): l is string => Boolean(l))
+    : q.webSpec;
+  const productSpec = wspec
+    ? [
+        q.structureName,
+        ["Dia.", wspec.diameter, wspec.tubeLength && `x ${wspec.tubeLength} mm.`].filter(Boolean).join(" "),
+        "ราคาดังกล่าวรวมราคาฝาแล้ว",
+      ]
+    : q.productSpec;
 
   return (
     <div className="flex flex-col gap-4">
@@ -82,7 +118,7 @@ export function QuotationPrint() {
             <thead>
               <tr className="border bg-muted/50">
                 <th className="border p-1.5 text-left align-bottom">Diameter x Sleeve Length</th>
-                <th className="border p-1.5 text-center" colSpan={QUOTATION_MOQ_COLS.length}>
+                <th className="border p-1.5 text-center" colSpan={moqCols.length}>
                   จำนวนการสั่งซื้อ / ครั้ง / ขนาด (บาท/หลอด)
                 </th>
                 <th className="border p-1.5 text-left align-bottom">ชนิด WEB / งานพิมพ์ / ฝา</th>
@@ -90,7 +126,7 @@ export function QuotationPrint() {
               </tr>
               <tr className="border bg-muted/30">
                 <th className="border p-1" />
-                {QUOTATION_MOQ_COLS.map((m) => (
+                {moqCols.map((m) => (
                   <th key={m} className="border p-1 text-center font-medium">{m}</th>
                 ))}
                 <th className="border p-1" />
@@ -103,7 +139,7 @@ export function QuotationPrint() {
                   <td className="border p-1.5">
                     <div className="font-medium underline">{s.label}</div>
                     {si === 0 &&
-                      q.productSpec.map((line) => <div key={line}>{line}</div>)}
+                      productSpec.map((line) => <div key={line}>{line}</div>)}
                     {(s.tube !== 0 || s.cap !== 0) && (
                       <div className="mt-1 text-muted-foreground">
                         {s.tube !== 0 && <div>- หลอด ปรับเพิ่ม {s.tube > 0 ? "+" : ""}{s.tube}%</div>}
@@ -115,7 +151,7 @@ export function QuotationPrint() {
                     <td key={p.moq} className="border p-1 text-right tabular-nums">{baht(p.price)}</td>
                   ))}
                   <td className="border p-1.5">
-                    {si === 0 && q.webSpec.map((line) => <div key={line}>{line}</div>)}
+                    {si === 0 && webSpec.map((line) => <div key={line}>{line}</div>)}
                   </td>
                   <td className="border p-1.5">
                     {si === 0 && q.remarks.map((line) => <div key={line}>{line}</div>)}
@@ -123,7 +159,7 @@ export function QuotationPrint() {
                 </tr>
               ))}
               <tr className="border">
-                <td className="border p-1.5 text-center text-muted-foreground" colSpan={QUOTATION_MOQ_COLS.length + 3}>
+                <td className="border p-1.5 text-center text-muted-foreground" colSpan={moqCols.length + 3}>
                   * ราคาขายอาจมีการเปลี่ยนแปลงตามการปรับขึ้นของวัตถุดิบ
                 </td>
               </tr>
