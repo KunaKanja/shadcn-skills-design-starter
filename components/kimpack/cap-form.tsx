@@ -55,7 +55,8 @@ const SPEC_FIELDS: { key: string; label: string; type: "select" | "input"; optio
   { key: "waste", label: "waste % (รวม margin)", type: "input" },
 ];
 
-type Tier = { moq: string; price: string };
+// Per-MOQ cap price plus optional add-on costs (Laser / Hot Stamp) folded into net.
+type Tier = { moq: string; price: string; laser?: string; hotStamp?: string };
 type Block = {
   id: string;
   sourcing: Sourcing;
@@ -109,10 +110,12 @@ function blockFromRecord(rec: CapRecord): Block {
 function isImport(b: Block) {
   return b.sourcing !== "self" && b.origin === "import";
 }
-function netOf(b: Block, priceStr: string) {
-  const p = parseFloat(priceStr) || 0;
+// ราคาฝาสุทธิ = (ราคาฝา landed + Laser Cap + Hot Stamp Cap) × (1 + waste%)
+function netOf(b: Block, t: Tier) {
+  const p = parseFloat(t.price) || 0;
   const landed = isImport(b) ? p * (1 + (parseFloat(b.duty) || 0) / 100) + (parseFloat(b.ship) || 0) : p;
-  return landed * (1 + (parseFloat(b.spec.waste) || 0) / 100);
+  const addons = (parseFloat(t.laser ?? "") || 0) + (parseFloat(t.hotStamp ?? "") || 0);
+  return (landed + addons) * (1 + (parseFloat(b.spec.waste) || 0) / 100);
 }
 function supplierOptions(b: Block, customer: string) {
   if (b.sourcing === "self") return [];
@@ -338,8 +341,10 @@ function CapBlock({ block, index, canRemove, customer, onPatch, onRemove }: {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-[200px]">MOQ</TableHead>
-                <TableHead className="w-[180px]">ค่าฝา (฿)</TableHead>
+                <TableHead className="w-[150px]">MOQ</TableHead>
+                <TableHead className="w-[130px]">ค่าฝา (฿)</TableHead>
+                <TableHead className="w-[130px]">Laser Cap (฿)</TableHead>
+                <TableHead className="w-[140px]">Hot Stamp Cap (฿)</TableHead>
                 <TableHead className="text-right">ราคาฝาสุทธิ (฿)</TableHead>
                 <TableHead className="w-10" />
               </TableRow>
@@ -351,10 +356,16 @@ function CapBlock({ block, index, canRemove, customer, onPatch, onRemove }: {
                     <Input className="h-8 w-36" placeholder="เช่น 10,000" value={t.moq} onChange={(e) => patchTier(i, { moq: e.target.value })} />
                   </TableCell>
                   <TableCell>
-                    <Input className="h-8 w-28" inputMode="decimal" placeholder="0.00" value={t.price} onChange={(e) => patchTier(i, { price: e.target.value })} />
+                    <Input className="h-8 w-24" inputMode="decimal" placeholder="0.00" value={t.price} onChange={(e) => patchTier(i, { price: e.target.value })} />
+                  </TableCell>
+                  <TableCell>
+                    <Input className="h-8 w-24" inputMode="decimal" placeholder="0.00" value={t.laser ?? ""} onChange={(e) => patchTier(i, { laser: e.target.value })} />
+                  </TableCell>
+                  <TableCell>
+                    <Input className="h-8 w-24" inputMode="decimal" placeholder="0.00" value={t.hotStamp ?? ""} onChange={(e) => patchTier(i, { hotStamp: e.target.value })} />
                   </TableCell>
                   <TableCell className="text-right font-medium tabular-nums" style={{ color: "var(--kim-done)" }}>
-                    {baht(netOf(block, t.price))}
+                    {baht(netOf(block, t))}
                   </TableCell>
                   <TableCell className="text-right">
                     {block.priceMode === "multi" && block.tiers.length > 1 && (
@@ -435,7 +446,7 @@ export function KimpackCapForm() {
       supplier: supplierName(b),
       dieSku: b.dieSku || undefined,
       waste: parseFloat(b.spec.waste) || 0,
-      tiers: b.tiers.map((t) => ({ moq: t.moq || "-", price: parseFloat(t.price) || 0, net: Number(netOf(b, t.price).toFixed(2)) })),
+      tiers: b.tiers.map((t) => ({ moq: t.moq || "-", price: parseFloat(t.price) || 0, net: Number(netOf(b, t).toFixed(2)) })),
       spec: b.spec,
       // full draft — copy/edit restores every block exactly
       draft: {

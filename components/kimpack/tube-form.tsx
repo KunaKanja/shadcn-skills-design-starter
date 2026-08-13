@@ -1,9 +1,22 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, Lock, Plus, Trash2 } from "lucide-react";
+
+import { settingsSeed } from "./config";
+import {
+  getSettingsBlobSnapshot,
+  getSettingsBlobServer,
+  subscribeSettings,
+  settingNames,
+  getStructRecord,
+  saveStructRecord,
+  updateStructRecord,
+  newStructId,
+  timestampNow,
+} from "./store";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,10 +36,12 @@ const QUARTERS = ["Q1", "Q2", "Q3", "Q4"];
 // Dynamic in the real app (settings-driven) — sensible defaults for the prototype.
 const SHOULDER = ["Compression", "Injection", "Spin welding"];
 const NECK = ["Compression", "Injection", "In-line"];
-const DIAMETERS = ["ø13", "ø19", "ø22", "ø25", "ø28", "ø30", "ø35", "ø40", "ø50"];
+// Fallback used only when the "ตั้งค่า Diameter" settings page has no active rows.
+const DIAMETERS_FALLBACK = ["ø13", "ø19", "ø22", "ø25", "ø28", "ø30", "ø35", "ø40", "ø50"];
 
 type DiaRow = { id: string; diameter: string; shoulderCost: string; wasteComponent: string; wasteForming: string; expense: string };
 type CostPanel = { id: string; shoulder: string; neck: string; rows: DiaRow[] };
+type TubeDraft = { custType: string; customer: string; year: string; quarter: string; volume: string; panels: CostPanel[] };
 
 let seq = 0;
 const uid = (p: string) => `${p}${(seq += 1)}`;
@@ -80,14 +95,32 @@ export function KimpackTubeForm() {
   const ctx = { customer: sp.get("customer") ?? undefined, year: sp.get("year") ?? undefined, quarter: sp.get("quarter") ?? undefined };
   const hasCtx = !fromRow && !!(ctx.customer || ctx.year || ctx.quarter);
 
-  const [custType, setCustType] = useState(fromRow ? clean(sp.get("type")) : "");
-  const [customer, setCustomer] = useState(ctx.customer ?? (fromRow ? clean(sp.get("customer")) : ""));
-  const [year, setYear] = useState(ctx.year ?? (fromRow ? clean(sp.get("year")) : ""));
-  const [quarter, setQuarter] = useState(ctx.quarter ?? (fromRow ? clean(sp.get("quarter")) : ""));
-  const [volume, setVolume] = useState(fromRow ? clean(sp.get("volume")) : "");
-  const [panels, setPanels] = useState<CostPanel[]>([makePanel()]);
+  const blob = useSyncExternalStore(subscribeSettings, getSettingsBlobSnapshot, getSettingsBlobServer);
+  const diaOpts = useMemo(() => {
+    const n = settingNames(blob["diameter"] ?? settingsSeed("diameter"));
+    return n.length ? n : DIAMETERS_FALLBACK;
+  }, [blob]);
+
+  const recId = sp.get("id") ?? undefined;
+  const rec = recId ? getStructRecord("tube", recId) : undefined;
+  const d = rec?.draft as TubeDraft | undefined;
+
+  const [custType, setCustType] = useState(d?.custType ?? (fromRow ? clean(sp.get("type")) : ""));
+  const [customer, setCustomer] = useState(d?.customer ?? ctx.customer ?? (fromRow ? clean(sp.get("customer")) : ""));
+  const [year, setYear] = useState(d?.year ?? ctx.year ?? (fromRow ? clean(sp.get("year")) : ""));
+  const [quarter, setQuarter] = useState(d?.quarter ?? ctx.quarter ?? (fromRow ? clean(sp.get("quarter")) : ""));
+  const [volume, setVolume] = useState(d?.volume ?? (fromRow ? clean(sp.get("volume")) : ""));
+  const [panels, setPanels] = useState<CostPanel[]>(d?.panels?.length ? d.panels : [makePanel()]);
 
   const title = editing ? "แก้ไขโครงสร้างหลอด" : copying ? "คัดลอกโครงสร้างหลอด" : "ตั้งโครงสร้างหลอด";
+
+  function save() {
+    const draft: TubeDraft = { custType, customer, year, quarter, volume, panels };
+    const row = { customer: customer || "-", type: custType || "-", year: year || "-", quarter: quarter || "-", volume: volume || "-", modified: timestampNow() };
+    if (editing && recId) updateStructRecord("tube", { id: recId, row, draft });
+    else saveStructRecord("tube", { id: newStructId("tube"), row, draft });
+    router.push("/kimpack/tube");
+  }
 
   const patchPanel = (pi: number, p: Partial<CostPanel>) => setPanels((arr) => arr.map((x, i) => (i === pi ? { ...x, ...p } : x)));
   const patchRow = (pi: number, ri: number, p: Partial<DiaRow>) =>
@@ -104,7 +137,7 @@ export function KimpackTubeForm() {
         </div>
         <div className="flex gap-2">
           <Button variant="outline" asChild><Link href="/kimpack/tube">ยกเลิก</Link></Button>
-          <Button onClick={() => router.push("/kimpack/tube")}>บันทึก</Button>
+          <Button onClick={save}>บันทึก</Button>
         </div>
       </div>
 
@@ -143,7 +176,7 @@ export function KimpackTubeForm() {
             <div className="flex flex-col gap-4">
               {panel.rows.map((r, ri) => (
                 <div key={r.id} className="grid grid-cols-1 items-end gap-x-4 gap-y-3 md:grid-cols-6">
-                  <SelField small label="Diameter" options={DIAMETERS} value={r.diameter} onChange={(v) => patchRow(pi, ri, { diameter: v })} />
+                  <SelField small label="Diameter" options={diaOpts} value={r.diameter} onChange={(v) => patchRow(pi, ri, { diameter: v })} />
                   <TxtField label="ค่า Shoulder (฿/หลอด)" required value={r.shoulderCost} onChange={(v) => patchRow(pi, ri, { shoulderCost: v })} />
                   <TxtField label="Waste of component (฿/หลอด)" required value={r.wasteComponent} onChange={(v) => patchRow(pi, ri, { wasteComponent: v })} />
                   <TxtField label="Waste of tube forming (฿/หลอด)" required value={r.wasteForming} onChange={(v) => patchRow(pi, ri, { wasteForming: v })} />

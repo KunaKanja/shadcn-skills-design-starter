@@ -18,6 +18,9 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { TUBE_ADDONS } from "./config";
+import { getStructRecord, saveStructRecord, updateStructRecord, newStructId, timestampNow } from "./store";
+
+type AddonDraft = { custType: string; customer: string; year: string; quarter: string; addons: Record<string, { on: boolean; price: string }> };
 
 const CUSTOMER_TYPES = ["ลูกค้าทั่วไป", "ลูกค้าปลีก", "ลูกค้าพิเศษ", "ลูกค้าสถาบัน"];
 const CUSTOMERS = ["P&G (ยาสีฟัน)", "P&G (ยาสระผม)", "ลูกค้าตัวอย่าง 1"];
@@ -47,16 +50,28 @@ export function KimpackTubeAddonForm() {
   const copying = sp.get("copy") === "1";
   const clean = (v: string | null) => (v && v !== "-" ? v : "");
 
-  const [custType, setCustType] = useState(clean(sp.get("type")));
-  const [customer, setCustomer] = useState(clean(sp.get("customer")));
-  const [year, setYear] = useState(clean(sp.get("year")));
-  const [quarter, setQuarter] = useState(clean(sp.get("quarter")));
+  const recId = sp.get("id") ?? undefined;
+  const rec = recId ? getStructRecord("tube-addon", recId) : undefined;
+  const d = rec?.draft as AddonDraft | undefined;
+
+  const [custType, setCustType] = useState(d?.custType ?? clean(sp.get("type")));
+  const [customer, setCustomer] = useState(d?.customer ?? clean(sp.get("customer")));
+  const [year, setYear] = useState(d?.year ?? clean(sp.get("year")));
+  const [quarter, setQuarter] = useState(d?.quarter ?? clean(sp.get("quarter")));
   // per add-on: enabled + price
   const [addons, setAddons] = useState<Record<string, { on: boolean; price: string }>>(
-    () => Object.fromEntries(TUBE_ADDONS.map((a) => [a, { on: false, price: "" }])),
+    () => d?.addons ?? Object.fromEntries(TUBE_ADDONS.map((a) => [a, { on: false, price: "" }])),
   );
 
   const title = editing ? "แก้ไข Add-on" : copying ? "คัดลอก Add-on" : "ตั้ง Add-on";
+
+  function save() {
+    const draft: AddonDraft = { custType, customer, year, quarter, addons };
+    const row = { customer: customer || "-", type: custType || "-", year: year || "-", quarter: quarter || "-", modified: timestampNow() };
+    if (editing && recId) updateStructRecord("tube-addon", { id: recId, row, draft });
+    else saveStructRecord("tube-addon", { id: newStructId("tube-addon"), row, draft });
+    router.push("/kimpack/tube");
+  }
   const patch = (name: string, p: Partial<{ on: boolean; price: string }>) =>
     setAddons((s) => ({ ...s, [name]: { ...s[name], ...p } }));
 
@@ -71,7 +86,7 @@ export function KimpackTubeAddonForm() {
         </div>
         <div className="flex gap-2">
           <Button variant="outline" asChild><Link href="/kimpack/tube">ยกเลิก</Link></Button>
-          <Button onClick={() => router.push("/kimpack/tube")}>บันทึก</Button>
+          <Button onClick={save}>บันทึก</Button>
         </div>
       </div>
 

@@ -1,18 +1,18 @@
 import { Suspense } from "react";
 
-import { KimpackListPage } from "@/components/kimpack/list-page";
-import { getListConfig } from "@/components/kimpack/config";
+import { KimpackStructList } from "@/components/kimpack/struct-list";
 
 export function generateStaticParams() {
-  return ["printing", "web", "tube", "price"].map((section) => ({ section }));
+  // "price" has a dedicated route (app/kimpack/price) with a detail modal.
+  return ["printing", "web", "tube"].map((section) => ({ section }));
 }
 
 export default async function Page({ params }: { params: Promise<{ section: string }> }) {
   const { section } = await params;
-  // Suspense: KimpackListPage uses useSearchParams() to read the BR-G2 context
+  // Store-backed list (item 1) — save→list→refresh→edit/delete. Suspense: reads useSearchParams().
   return (
     <Suspense>
-      <KimpackListPage config={getListConfig(section)} />
+      <KimpackStructList section={section} />
     </Suspense>
   );
 }

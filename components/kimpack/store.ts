@@ -1,6 +1,9 @@
 // Lightweight client-side persistence for the prototype (localStorage).
 // Real backend lands in the dev phase; this makes the save → list loop work.
 
+import type { Row, QuarterCost } from "./config";
+import { settingsSeed, structSeed, PRICE_MOQ_TIERS } from "./config";
+
 export type CapTier = { moq: string; price: number; net: number };
 // Full form draft so copy/edit can restore every block exactly.
 export type CapFormBlock = {
@@ -13,7 +16,7 @@ export type CapFormBlock = {
   ship: string;
   spec: Record<string, string>;
   priceMode: string;
-  tiers: { moq: string; price: string }[];
+  tiers: { moq: string; price: string; laser?: string; hotStamp?: string }[];
 };
 export type CapFormDraft = {
   customer: string;
@@ -496,4 +499,228 @@ export function timestampNow(): string {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, "0");
   return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} - ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+// ── Settings pages (ตั้งค่า / ตัวแปร) — per-section row list, seed-merged ───────
+// Once a section is edited it materialises the full list (seed + changes); reads
+// fall back to the code seed until then. These rows also drive form dropdowns
+// (laminate → LAMINATE_WEB, diameter → DIAMETERS, moq → MOQ), so editing a
+// setting is reflected in the structure forms.
+const SET_KEY = "kimpack.settings"; // blob: Record<section, Row[]>
+const SET_EVT = "kimpack:settings-updated";
+let setRaw: string | null = null;
+let setBlob: Record<string, Row[]> = {};
+const EMPTY_SET_BLOB: Record<string, Row[]> = {};
+
+function readSetBlob(): Record<string, Row[]> {
+  if (typeof window === "undefined") return {};
+  const raw = window.localStorage.getItem(SET_KEY) ?? "{}";
+  if (raw !== setRaw) {
+    setRaw = raw;
+    try {
+      setBlob = JSON.parse(raw) as Record<string, Row[]>;
+    } catch {
+      setBlob = {};
+    }
+  }
+  return setBlob;
+}
+
+export function getSettingsBlobSnapshot(): Record<string, Row[]> {
+  return readSetBlob();
+}
+export function getSettingsBlobServer(): Record<string, Row[]> {
+  return EMPTY_SET_BLOB;
+}
+export function subscribeSettings(cb: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener(SET_EVT, cb);
+  window.addEventListener("storage", cb);
+  return () => {
+    window.removeEventListener(SET_EVT, cb);
+    window.removeEventListener("storage", cb);
+  };
+}
+
+// Effective rows for a section (stored materialised list, or the code seed).
+export function getSettingRows(section: string): Row[] {
+  const blob = readSetBlob();
+  return blob[section] ?? settingsSeed(section);
+}
+export function setSettingRows(section: string, rows: Row[]) {
+  if (typeof window === "undefined") return;
+  const blob = { ...readSetBlob(), [section]: rows };
+  window.localStorage.setItem(SET_KEY, JSON.stringify(blob));
+  window.dispatchEvent(new Event(SET_EVT));
+}
+export function addSettingRow(section: string, row: Row) {
+  setSettingRows(section, [...getSettingRows(section), row]);
+}
+export function updateSettingRow(section: string, index: number, row: Row) {
+  setSettingRows(section, getSettingRows(section).map((r, i) => (i === index ? row : r)));
+}
+export function deleteSettingRow(section: string, index: number) {
+  setSettingRows(section, getSettingRows(section).filter((_, i) => i !== index));
+}
+
+// Active option names for a section (used to populate form dropdowns).
+export function settingNames(rows: Row[]): string[] {
+  return rows
+    .filter((r) => String(r.status ?? "เปิดใช้งาน") !== "ปิดใช้งาน")
+    .map((r) => String(r.name))
+    .filter(Boolean);
+}
+
+// ── Structure records (printing/web/tube + add-on/waste) — item 1 ─────────────
+// Persist form saves so list → refresh → edit/delete works. One slot per list
+// tab; each record carries its display row + a full form draft (edit/copy).
+export type StructRecord = {
+  id: string;
+  row: Row; // what the list renders (customer/year/quarter/name/…)
+  draft: unknown; // full form state (null for seed rows)
+};
+
+const STRUCT_KEY = "kimpack.struct.v1"; // blob: Record<slot, StructRecord[]>
+const STRUCT_EVT = "kimpack:struct-updated";
+const STRUCT_SLOTS_ALL = ["printing", "printing-addon", "printing-waste", "web", "tube", "tube-addon"];
+const EMPTY_STRUCT_BLOB: Record<string, StructRecord[]> = {};
+let structRaw: string | null = null;
+let structBlob: Record<string, StructRecord[]> = {};
+
+function seedStructBlob(): string {
+  const blob: Record<string, StructRecord[]> = {};
+  for (const slot of STRUCT_SLOTS_ALL) {
+    blob[slot] = structSeed(slot).map((row, i) => ({ id: `${slot}-seed-${i}`, row: { ...row }, draft: null }));
+  }
+  return JSON.stringify(blob);
+}
+function readStructBlob(): Record<string, StructRecord[]> {
+  if (typeof window === "undefined") return {};
+  let raw = window.localStorage.getItem(STRUCT_KEY);
+  if (raw == null) { raw = seedStructBlob(); window.localStorage.setItem(STRUCT_KEY, raw); }
+  if (raw !== structRaw) {
+    structRaw = raw;
+    try { structBlob = JSON.parse(raw) as Record<string, StructRecord[]>; } catch { structBlob = {}; }
+  }
+  return structBlob;
+}
+
+export function getStructBlobSnapshot(): Record<string, StructRecord[]> { return readStructBlob(); }
+export function getStructBlobServer(): Record<string, StructRecord[]> { return EMPTY_STRUCT_BLOB; }
+export function subscribeStruct(cb: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener(STRUCT_EVT, cb);
+  window.addEventListener("storage", cb);
+  return () => { window.removeEventListener(STRUCT_EVT, cb); window.removeEventListener("storage", cb); };
+}
+
+export function getStructRecords(slot: string): StructRecord[] { return readStructBlob()[slot] ?? []; }
+function writeStructSlot(slot: string, list: StructRecord[]) {
+  if (typeof window === "undefined") return;
+  const blob = { ...readStructBlob(), [slot]: list };
+  window.localStorage.setItem(STRUCT_KEY, JSON.stringify(blob));
+  window.dispatchEvent(new Event(STRUCT_EVT));
+}
+export function saveStructRecord(slot: string, rec: StructRecord) { writeStructSlot(slot, [rec, ...getStructRecords(slot)]); }
+export function updateStructRecord(slot: string, rec: StructRecord) { writeStructSlot(slot, getStructRecords(slot).map((r) => (r.id === rec.id ? rec : r))); }
+export function deleteStructRecord(slot: string, id: string) { writeStructSlot(slot, getStructRecords(slot).filter((r) => r.id !== id)); }
+export function getStructRecord(slot: string, id: string): StructRecord | undefined { return getStructRecords(slot).find((r) => r.id === id); }
+export function newStructId(slot: string): string { return `${slot}-${Date.now()}-${Math.floor(Math.random() * 1e4)}`; }
+
+// Selector for item 2 (price assembly) — records matching a customer×year×quarter.
+const qDigit = (q: unknown) => (String(q ?? "").match(/(\d)/) || [])[1] ?? "";
+export function findStructRecords(slot: string, ctx: { customer?: string; year?: string; quarter?: string }): StructRecord[] {
+  return getStructRecords(slot).filter((r) => {
+    const row = r.row;
+    return (!ctx.customer || String(row.customer) === ctx.customer)
+      && (!ctx.year || String(row.year) === String(ctx.year))
+      && (!ctx.quarter || qDigit(row.quarter) === qDigit(ctx.quarter));
+  });
+}
+
+// ── Total-price assembly from real saved records (item 2) ────────────────────
+// Pulls printing/web/tube/cap records for a customer×year×quarter and computes
+// the 4 net components per MOQ tier (SKILL.md "Total-price assembly"). Returns
+// null when there is no real data for that context → caller falls back to seed.
+type PrintTier = { moq?: string; costPerSqm?: string };
+type WebSpec = { diameter?: string; tubeLength?: string; webCost?: string };
+type TubeRow = { shoulderCost?: string; wasteComponent?: string; wasteForming?: string; expense?: string };
+type AddonMap = { addons?: Record<string, { on?: boolean; price?: string }> };
+
+const num = (v: unknown) => parseFloat(String(v ?? "")) || 0;
+function moqNum(s: unknown): number {
+  const raw = String(s ?? "").toLowerCase().replace(/,/g, "").trim();
+  const n = parseFloat(raw);
+  if (isNaN(n)) return 0;
+  return /k$/.test(raw) ? n * 1000 : n;
+}
+// value from the tier matching `target` (exact, else largest ≤, else smallest)
+function tierValue<T extends { moq?: string }>(tiers: T[] | undefined, target: number, val: (t: T) => number): number {
+  if (!tiers || !tiers.length) return 0;
+  const withN = tiers.map((t) => ({ t, n: moqNum(t.moq) }));
+  let best = withN.find((x) => x.n === target);
+  if (!best) {
+    const le = withN.filter((x) => x.n <= target).sort((a, b) => b.n - a.n);
+    best = le[0] ?? withN.slice().sort((a, b) => a.n - b.n)[0];
+  }
+  return best ? val(best.t) : 0;
+}
+function addonSum(draft: AddonMap | undefined): number {
+  if (!draft?.addons) return 0;
+  return Object.values(draft.addons).reduce((s, a) => s + (a?.on ? num(a.price) : 0), 0);
+}
+function widthOf(diaName: unknown): number {
+  const r = getSettingRows("diameter").find((x) => String(x.name) === String(diaName));
+  return r ? num(r.width) : 0;
+}
+
+export function buildQuarterCost(customer: string, year: string, quarter: string): QuarterCost | null {
+  const ctx = { customer, year, quarter };
+  const pr = findStructRecords("printing", ctx)[0]?.draft as { blocks?: { tiers?: PrintTier[] }[] } | undefined;
+  const pa = findStructRecords("printing-addon", ctx)[0]?.draft as AddonMap | undefined;
+  const pw = findStructRecords("printing-waste", { year, quarter })[0]?.draft as { waste?: string } | undefined;
+  const wr = findStructRecords("web", ctx)[0]?.draft as { laminates?: { specs?: WebSpec[] }[] } | undefined;
+  const tr = findStructRecords("tube", ctx)[0]?.draft as { panels?: { rows?: TubeRow[] }[] } | undefined;
+  const ta = findStructRecords("tube-addon", ctx)[0]?.draft as AddonMap | undefined;
+  const caps = loadCapRecords().filter((r) => String(r.customer) === customer && String(r.year) === String(year) && qDigit(r.quarter) === qDigit(quarter));
+  if (!pr && !wr && !tr && !caps.length) return null; // nothing real saved yet
+
+  // Web: ฿/หลอด + tubes/sqm from the first laminate spec (item 1 computation).
+  let webPerTube = 0, tubesPerSqm = 0;
+  const spec = wr?.laminates?.[0]?.specs?.[0];
+  if (spec) {
+    const w = widthOf(spec.diameter), l = num(spec.tubeLength);
+    tubesPerSqm = w > 0 && l > 0 ? 1e6 / (w * l) : 0;
+    const perSqm = num(spec.webCost);
+    webPerTube = tubesPerSqm > 0 ? perSqm / tubesPerSqm : 0;
+  }
+  // Printing add-ons (Silkscreen/Hot Stamp/…) + set-up waste %.
+  const pAddon = addonSum(pa);
+  const setupWaste = pw ? num(pw.waste) : 0;
+  // Tube: sum of Shoulder + waste(s) + Expense + tube add-ons (ค่าสี/Top Seal/…), flat per MOQ.
+  const tRow = tr?.panels?.[0]?.rows?.[0];
+  const tubeBase = tRow ? num(tRow.shoulderCost) + num(tRow.wasteComponent) + num(tRow.wasteForming) + num(tRow.expense) : 0;
+  const tubeNet = tubeBase + addonSum(ta);
+  const capTiers = caps[0]?.tiers;
+
+  const printBlockTiers = pr?.blocks?.[0]?.tiers;
+  const printing: number[] = [], web: number[] = [], tube: number[] = [], cap: number[] = [];
+  for (const m of PRICE_MOQ_TIERS) {
+    const target = moqNum(m);
+    const perSqm = tierValue(printBlockTiers, target, (t) => num(t.costPerSqm));
+    const printPerTube = tubesPerSqm > 0 ? perSqm / tubesPerSqm : perSqm;
+    printing.push((printPerTube + pAddon) * (1 + setupWaste / 100));
+    web.push(webPerTube);
+    tube.push(tubeNet);
+    // cap tier net already folds in Laser + Hot Stamp + waste; Investment (item 4) added later.
+    cap.push(tierValue(capTiers, target, (t) => Number(t.net) || 0));
+  }
+  return {
+    id: `real-${customer}-${year}-${quarter}`,
+    customer, year, quarter,
+    webIcisPct: 0, // TODO(item 9): pull ICIS Index from total-price master data
+    components: { printing, web, tube, cap },
+    marginPct: [18, 15, 12, 12],
+    wastePct: [6, 5, 4, 4],
+  };
 }

@@ -1,9 +1,22 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, Lock, Plus, Trash2 } from "lucide-react";
+
+import { baht, settingsSeed } from "./config";
+import {
+  getSettingsBlobSnapshot,
+  getSettingsBlobServer,
+  subscribeSettings,
+  settingNames,
+  getStructRecord,
+  saveStructRecord,
+  updateStructRecord,
+  newStructId,
+  timestampNow,
+} from "./store";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,7 +34,8 @@ const CUSTOMER_TYPES = ["ลูกค้าทั่วไป", "ลูกค้
 const CUSTOMERS = ["P&G (ยาสีฟัน)", "P&G (ยาสระผม)", "ลูกค้าตัวอย่าง 1"];
 const YEARS = ["2026", "2027", "2028", "2029", "2030", "2031"];
 const QUARTERS = ["Q1", "Q2", "Q3", "Q4"];
-const LAMINATE_WEB = ["ABL(ขาว)", "ABL(ใส)", "PBL", "rPBL", "Transparent Web(Clear)"];
+// Fallback used only when the "ตั้งค่า Laminate web" settings page has no active rows.
+const LAMINATE_WEB_FALLBACK = ["ABL(ขาว)", "ABL(ใส)", "PBL", "rPBL", "Transparent Web(Clear)"];
 const LAYERS1 = ["LLDPE", "LLDPE-HDPE", "MLLDPE", "MLLDPE-HDPE", "MLLDPE-HDPE-EXP", "Transparent-HDPE", "MPET", "PET"];
 const LAYERS2 = ["Non EVOH", "EVOH 5 mc.", "EVOH 8 mc.", "EVOH 15 mc.", "EVOH 20 mc.", "EVOH 25 mc."];
 const LAYERS3 = ["PCR"];
@@ -34,15 +48,17 @@ type Spec = {
   name: string;
   layer1: string; layer2: string; layer3: string; layersPct: string; thickness: string;
   color1: string; color2: string; color3: string; colorPct: string;
-  webCost: string;
+  diameter: string; tubeLength: string; // item 1 — drive จำนวนหลอด/ตรม
+  webCost: string; // ค่า Web (฿/ตรม) — input; ฿/หลอด is derived
 };
 type Laminate = { id: string; laminateWeb: string; specs: Spec[] };
+type WebDraft = { name: string; custType: string; customer: string; year: string; quarter: string; volume: string; laminates: Laminate[] };
 
 let seq = 0;
 const uid = (p: string) => `${p}${(seq += 1)}`;
 const makeSpec = (): Spec => ({
   id: uid("s"), name: "", layer1: "", layer2: "", layer3: "", layersPct: "", thickness: "",
-  color1: "", color2: "", color3: "", colorPct: "", webCost: "",
+  color1: "", color2: "", color3: "", colorPct: "", diameter: "", tubeLength: "", webCost: "",
 });
 const makeLaminate = (): Laminate => ({ id: uid("l"), laminateWeb: "", specs: [makeSpec()] });
 
@@ -81,6 +97,17 @@ function LockedField({ label, value }: { label: string; value?: string }) {
     </div>
   );
 }
+function ReadonlyField({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label className="text-sm">{label}</Label>
+      <div className="flex h-9 items-center rounded-md border bg-muted/50 px-3 text-sm font-medium tabular-nums">
+        {value}
+      </div>
+      {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
+    </div>
+  );
+}
 
 export function KimpackWebForm() {
   const router = useRouter();
@@ -93,15 +120,47 @@ export function KimpackWebForm() {
   const ctx = { customer: sp.get("customer") ?? undefined, year: sp.get("year") ?? undefined, quarter: sp.get("quarter") ?? undefined };
   const hasCtx = !fromRow && !!(ctx.customer || ctx.year || ctx.quarter);
 
-  const [name, setName] = useState(fromRow ? clean(sp.get("name")) : "");
-  const [custType, setCustType] = useState(fromRow ? clean(sp.get("type")) : "");
-  const [customer, setCustomer] = useState(ctx.customer ?? (fromRow ? clean(sp.get("customer")) : ""));
-  const [year, setYear] = useState(ctx.year ?? (fromRow ? clean(sp.get("year")) : ""));
-  const [quarter, setQuarter] = useState(ctx.quarter ?? (fromRow ? clean(sp.get("quarter")) : ""));
-  const [volume, setVolume] = useState(fromRow ? clean(sp.get("volume")) : "");
-  const [laminates, setLaminates] = useState<Laminate[]>([makeLaminate()]);
+  // Settings-driven option lists (ตั้งค่า Laminate web / Diameter). Editing those
+  // settings pages flows through here. Diameter also carries หน้ากว้าง Web/หลอด (mm).
+  const blob = useSyncExternalStore(subscribeSettings, getSettingsBlobSnapshot, getSettingsBlobServer);
+  const laminateOpts = useMemo(() => {
+    const n = settingNames(blob["laminate"] ?? settingsSeed("laminate"));
+    return n.length ? n : LAMINATE_WEB_FALLBACK;
+  }, [blob]);
+  const diaRows = useMemo(() => blob["diameter"] ?? settingsSeed("diameter"), [blob]);
+  const diaOpts = useMemo(() => settingNames(diaRows), [diaRows]);
+  const diaWidth = useMemo(
+    () => Object.fromEntries(diaRows.map((r) => [String(r.name), Number(r.width) || 0])),
+    [diaRows],
+  );
+  // จำนวนหลอด/ตรม = 1,000,000 mm²/m² ÷ (หน้ากว้าง Web/หลอด × ความยาวหลอด)
+  const tubesPerSqm = (s: Spec) => {
+    const w = diaWidth[s.diameter] || 0;
+    const l = parseFloat(s.tubeLength) || 0;
+    return w > 0 && l > 0 ? 1_000_000 / (w * l) : 0;
+  };
+
+  const recId = sp.get("id") ?? undefined;
+  const rec = recId ? getStructRecord("web", recId) : undefined;
+  const d = rec?.draft as WebDraft | undefined;
+
+  const [name, setName] = useState(d?.name ?? (fromRow ? clean(sp.get("name")) : ""));
+  const [custType, setCustType] = useState(d?.custType ?? (fromRow ? clean(sp.get("type")) : ""));
+  const [customer, setCustomer] = useState(d?.customer ?? ctx.customer ?? (fromRow ? clean(sp.get("customer")) : ""));
+  const [year, setYear] = useState(d?.year ?? ctx.year ?? (fromRow ? clean(sp.get("year")) : ""));
+  const [quarter, setQuarter] = useState(d?.quarter ?? ctx.quarter ?? (fromRow ? clean(sp.get("quarter")) : ""));
+  const [volume, setVolume] = useState(d?.volume ?? (fromRow ? clean(sp.get("volume")) : ""));
+  const [laminates, setLaminates] = useState<Laminate[]>(d?.laminates?.length ? d.laminates : [makeLaminate()]);
 
   const title = editing ? "แก้ไขโครงสร้าง web" : copying ? "คัดลอกโครงสร้าง web" : "ตั้งโครงสร้าง web";
+
+  function save() {
+    const draft: WebDraft = { name, custType, customer, year, quarter, volume, laminates };
+    const row = { name: name || "-", customer: customer || "-", type: custType || "-", year: year || "-", quarter: quarter || "-", volume: volume || "-", modified: timestampNow() };
+    if (editing && recId) updateStructRecord("web", { id: recId, row, draft });
+    else saveStructRecord("web", { id: newStructId("web"), row, draft });
+    router.push("/kimpack/web");
+  }
 
   const patchLam = (li: number, p: Partial<Laminate>) =>
     setLaminates((arr) => arr.map((l, i) => (i === li ? { ...l, ...p } : l)));
@@ -119,7 +178,7 @@ export function KimpackWebForm() {
         </div>
         <div className="flex gap-2">
           <Button variant="outline" asChild><Link href="/kimpack/web">ยกเลิก</Link></Button>
-          <Button onClick={() => router.push("/kimpack/web")}>บันทึก</Button>
+          <Button onClick={save}>บันทึก</Button>
         </div>
       </div>
 
@@ -145,7 +204,7 @@ export function KimpackWebForm() {
         <div key={lam.id} className="rounded-xl border bg-card p-6">
           <div className="mb-4 flex items-end justify-between gap-3">
             <div className="flex-1">
-              <SelField label="Laminate Web" required options={LAMINATE_WEB} value={lam.laminateWeb} onChange={(v) => patchLam(li, { laminateWeb: v })} />
+              <SelField label="Laminate Web" required options={laminateOpts} value={lam.laminateWeb} onChange={(v) => patchLam(li, { laminateWeb: v })} />
             </div>
             {laminates.length > 1 && (
               <Button variant="ghost" size="sm" onClick={() => setLaminates((arr) => arr.filter((_, i) => i !== li))}>
@@ -185,9 +244,29 @@ export function KimpackWebForm() {
                 <TxtField label="Color %" value={s.colorPct} onChange={(v) => patchSpec(li, si, { colorPct: v })} />
               </div>
 
-              <div className="mt-5 md:w-1/3">
-                <TxtField label="ค่า Web (฿/ตรม)" value={s.webCost} onChange={(v) => patchSpec(li, si, { webCost: v })} />
-              </div>
+              <p className="mb-2 mt-5 text-sm font-medium">ต้นทุน Web</p>
+              {(() => {
+                const t = tubesPerSqm(s);
+                const perSqm = parseFloat(s.webCost) || 0;
+                const perTube = t > 0 ? perSqm / t : 0;
+                return (
+                  <div className="grid grid-cols-1 items-start gap-x-6 gap-y-5 md:grid-cols-4">
+                    <SelField label="Diameter" options={diaOpts} value={s.diameter} onChange={(v) => patchSpec(li, si, { diameter: v })} />
+                    <TxtField label="ความยาวหลอด (mm)" value={s.tubeLength} onChange={(v) => patchSpec(li, si, { tubeLength: v })} />
+                    <TxtField label="ค่า Web (฿/ตรม)" value={s.webCost} onChange={(v) => patchSpec(li, si, { webCost: v })} />
+                    <ReadonlyField
+                      label="จำนวนหลอด/ตรม"
+                      value={t > 0 ? t.toFixed(1) : "—"}
+                      hint={s.diameter && s.tubeLength ? "= 1,000,000 ÷ (หน้ากว้าง × ความยาว)" : "เลือก Diameter + ความยาวหลอด"}
+                    />
+                    <ReadonlyField
+                      label="ค่า Web (฿/หลอด)"
+                      value={perTube > 0 ? baht(perTube) : "—"}
+                      hint={perTube > 0 ? "= ค่า Web (฿/ตรม) ÷ จำนวนหลอด/ตรม" : "ต้องมีค่า/ตรม + จำนวนหลอด/ตรม"}
+                    />
+                  </div>
+                );
+              })()}
             </div>
           ))}
 

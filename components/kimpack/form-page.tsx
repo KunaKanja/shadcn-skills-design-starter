@@ -20,7 +20,7 @@ import type { FormConfig, FormField } from "./config";
 const DEFAULT_OPTIONS: Record<string, string[]> = {
   ปี: ["2026", "2027"],
   Quarter: ["Q1", "Q2", "Q3", "Q4"],
-  ประเภทลูกค้า: ["ลูกค้าทั่วไป", "ลูกค้าพิเศษ"],
+  ประเภทลูกค้า: ["ลูกค้าทั่วไป", "ลูกค้าปลีก", "ลูกค้าพิเศษ", "ลูกค้าสถาบัน"],
   ชื่อลูกค้า: ["P&G (ยาสีฟัน)", "P&G (ยาสระผม)", "ลูกค้าตัวอย่าง 1", "ลูกค้าตัวอย่าง 2"],
   ประเภทการพิมพ์: ["Offset", "Silkscreen", "Digital", "Gravure", "Flexo", "Letterpress"],
   เคลือบเงา: ["Matte", "Gloss", "Soft touch", "Spot UV"],

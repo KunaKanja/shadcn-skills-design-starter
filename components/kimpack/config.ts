@@ -74,6 +74,37 @@ const LIST: Record<string, ListConfig> = {
   printing: {
     title: "ข้อมูลการพิมพ์",
     tabs: ["การตั้งราคา", "การตั้ง Add-on", "การคิด Waste"],
+    tabViews: {
+      1: {
+        cta: "ตั้ง Add-on การพิมพ์",
+        createHref: "/kimpack/printing-addon/new",
+        columns: [
+          { key: "customer", label: "ชื่อลูกค้า" },
+          { key: "type", label: "ประเภทลูกค้า" },
+          { key: "year", label: "ปี" },
+          { key: "quarter", label: "Quarter" },
+          { key: "modified", label: "วันที่แก้ไข" },
+        ],
+        rows: [],
+        empty: "ไม่พบข้อมูล Add-on การพิมพ์",
+      },
+      2: {
+        // การคิด Waste — global per ปี/ไตรมาส (not tied to a customer)
+        cta: "ตั้งการคิด Waste",
+        createHref: "/kimpack/printing-waste/new",
+        columns: [
+          { key: "year", label: "ปี" },
+          { key: "quarter", label: "Quarter" },
+          { key: "waste", label: "Waste %", align: "right" },
+          { key: "scope", label: "ขอบเขต" },
+          { key: "modified", label: "วันที่แก้ไข" },
+        ],
+        rows: [
+          { year: 2026, quarter: "Q1", waste: "5%", scope: "ทุกลูกค้า (Global)", modified: "06/05/2026 - 13:42:13" },
+          { year: 2026, quarter: "Q2", waste: "5%", scope: "ทุกลูกค้า (Global)", modified: "06/05/2026 - 13:42:13" },
+        ],
+      },
+    },
     filters: [
       { key: "customer", allLabel: "ลูกค้าทั้งหมด" },
       { key: "year", allLabel: "ปีทั้งหมด" },
@@ -194,6 +225,18 @@ const LIST: Record<string, ListConfig> = {
   },
 };
 
+// Shared column sets for settings pages.
+const VAR_COLS: Column[] = [
+  { key: "name", label: "ชื่อตัวแปร" },
+  { key: "kind", label: "ชนิดของตัวแปร" },
+  { key: "units", label: "จำนวนหน่วยของตัวแปร" },
+  { key: "status", label: "สถานะ" },
+];
+const SIMPLE_COLS: Column[] = [
+  { key: "name", label: "ชื่อ" },
+  { key: "status", label: "สถานะ" },
+];
+
 const SETTINGS: Record<string, ListConfig> = {
   "printing-parameters": {
     title: "ตัวแปรข้อมูลการพิมพ์",
@@ -248,9 +291,105 @@ const SETTINGS: Record<string, ListConfig> = {
     ],
     rows: [{ name: "Admin User", username: "admin", position: "admin", empId: "EMP-0001", status: "เปิดใช้งาน" }],
   },
+  // ── ตัวแปร X — variable-definition pages (name / kind / #options / status) ──
+  "web-parameters": {
+    title: "ตัวแปร Web",
+    filters: [{ key: "status", allLabel: "สถานะทั้งหมด" }],
+    cta: "เพิ่มตัวแปร",
+    columns: VAR_COLS,
+    rows: [
+      { name: "Laminate", kind: "ตัวเลือก", units: 5, status: "เปิดใช้งาน" },
+      { name: "ความหนา", kind: "ป้อนข้อความ", units: 0, status: "เปิดใช้งาน" },
+      { name: "Web Add-on", kind: "ตัวเลือก", units: 3, status: "เปิดใช้งาน" },
+    ],
+  },
+  "tube-parameters": {
+    title: "ตัวแปรหลอด",
+    filters: [{ key: "status", allLabel: "สถานะทั้งหมด" }],
+    cta: "เพิ่มตัวแปร",
+    columns: VAR_COLS,
+    rows: [
+      { name: "Top Seal", kind: "ตัวเลือก", units: 2, status: "เปิดใช้งาน" },
+      { name: "Cap Closed", kind: "ตัวเลือก", units: 2, status: "เปิดใช้งาน" },
+      { name: "ค่า End seal", kind: "ป้อนข้อความ", units: 0, status: "เปิดใช้งาน" },
+    ],
+  },
+  "cap-parameters": {
+    title: "ตัวแปรฝา",
+    filters: [{ key: "status", allLabel: "สถานะทั้งหมด" }],
+    cta: "เพิ่มตัวแปร",
+    columns: VAR_COLS,
+    rows: [
+      { name: "ชนิดฝา", kind: "ตัวเลือก", units: 8, status: "เปิดใช้งาน" },
+      { name: "Rebate", kind: "ป้อนข้อความ", units: 0, status: "เปิดใช้งาน" },
+      { name: "Cap Waste", kind: "ป้อนข้อความ", units: 0, status: "เปิดใช้งาน" },
+    ],
+  },
+  "total-price-parameters": {
+    title: "ตัวแปรโครงสร้างราคารวม",
+    filters: [{ key: "status", allLabel: "สถานะทั้งหมด" }],
+    cta: "เพิ่มตัวแปร",
+    columns: VAR_COLS,
+    rows: [
+      { name: "Margin %", kind: "ป้อนข้อความ", units: 0, status: "เปิดใช้งาน" },
+      { name: "ICIS Index", kind: "ป้อนข้อความ", units: 0, status: "เปิดใช้งาน" },
+      { name: "Export Cost", kind: "ตัวเลือก", units: 4, status: "เปิดใช้งาน" },
+    ],
+  },
+  // ── option-list pages — these DRIVE form dropdowns (see settingNames/settingRows) ──
+  laminate: {
+    title: "ตั้งค่า Laminate web",
+    filters: [{ key: "status", allLabel: "สถานะทั้งหมด" }],
+    cta: "เพิ่ม Laminate",
+    columns: SIMPLE_COLS,
+    rows: [
+      { name: "ABL(ขาว)", status: "เปิดใช้งาน" },
+      { name: "ABL(ใส)", status: "เปิดใช้งาน" },
+      { name: "PBL", status: "เปิดใช้งาน" },
+      { name: "rPBL", status: "เปิดใช้งาน" },
+      { name: "Transparent Web(Clear)", status: "เปิดใช้งาน" },
+    ],
+  },
+  diameter: {
+    title: "ตั้งค่า Diameter",
+    filters: [{ key: "status", allLabel: "สถานะทั้งหมด" }],
+    cta: "เพิ่ม Diameter",
+    // BR — item 1: each diameter carries the flat web width (mm) consumed per tube,
+    // used to derive จำนวนหลอด/ตรม in the web form (tubes/sqm = 1e6 / (width × ความยาว)).
+    columns: [
+      { key: "name", label: "Diameter" },
+      { key: "width", label: "หน้ากว้าง Web/หลอด (mm)", align: "right" },
+      { key: "status", label: "สถานะ" },
+    ],
+    rows: [
+      { name: "ø13", width: 45, status: "เปิดใช้งาน" },
+      { name: "ø19", width: 63, status: "เปิดใช้งาน" },
+      { name: "ø22", width: 72, status: "เปิดใช้งาน" },
+      { name: "ø25", width: 82, status: "เปิดใช้งาน" },
+      { name: "ø28", width: 91, status: "เปิดใช้งาน" },
+      { name: "ø30", width: 97, status: "เปิดใช้งาน" },
+      { name: "ø35", width: 113, status: "เปิดใช้งาน" },
+      { name: "ø40", width: 129, status: "เปิดใช้งาน" },
+      { name: "ø50", width: 160, status: "เปิดใช้งาน" },
+    ],
+  },
+  moq: {
+    title: "ตั้งค่า MOQ",
+    filters: [{ key: "status", allLabel: "สถานะทั้งหมด" }],
+    cta: "เพิ่ม MOQ",
+    columns: SIMPLE_COLS,
+    rows: [
+      { name: "5,000", status: "เปิดใช้งาน" },
+      { name: "10,000", status: "เปิดใช้งาน" },
+      { name: "20,000", status: "เปิดใช้งาน" },
+      { name: "25,000", status: "เปิดใช้งาน" },
+      { name: "50,000", status: "เปิดใช้งาน" },
+      { name: "100,000", status: "เปิดใช้งาน" },
+    ],
+  },
 };
 
-// settings pages not yet fleshed out — keep nav honest with a titled empty state
+// Retained for the getSettingsConfig fallback (any section not defined above).
 const SETTINGS_TITLES: Record<string, string> = {
   "web-parameters": "ตัวแปร Web",
   "tube-parameters": "ตัวแปรหลอด",
@@ -383,19 +522,51 @@ export function getListConfig(section: string): ListConfig {
   return LIST[section] ?? { title: section, filters: [], columns: [{ key: "name", label: "ชื่อ" }], rows: [], empty: "ไม่พบข้อมูล" };
 }
 
+// ── Structure records (item 1) — which store slots back each list section, one
+// slot per tab. The store persists these so save→list→refresh→edit/delete works.
+export const STRUCT_SLOTS: Record<string, string[]> = {
+  printing: ["printing", "printing-addon", "printing-waste"],
+  web: ["web"],
+  tube: ["tube", "tube-addon"],
+};
+
+// Demo/seed rows for a slot — merged into the store on first load so the list is
+// not empty, then fully store-backed (editable/deletable/persistent).
+export function structSeed(slot: string): Row[] {
+  switch (slot) {
+    case "printing": return LIST.printing.rows;
+    case "printing-addon": return LIST.printing.tabViews?.[1]?.rows ?? [];
+    case "printing-waste": return LIST.printing.tabViews?.[2]?.rows ?? [];
+    case "web": return LIST.web.rows;
+    case "tube": return LIST.tube.rows;
+    case "tube-addon": return LIST.tube.tabViews?.[1]?.rows ?? [];
+    default: return [];
+  }
+}
+
+// All settings sections that have a real config (used for static params + nav).
+export const SETTINGS_SECTIONS = Object.keys(SETTINGS);
+
 export function getSettingsConfig(section: string): ListConfig {
-  if (SETTINGS[section]) return SETTINGS[section];
-  return {
-    title: SETTINGS_TITLES[section] ?? section,
-    filters: [{ key: "status", allLabel: "สถานะทั้งหมด" }],
-    cta: "เพิ่มข้อมูล",
-    columns: [
-      { key: "name", label: "ชื่อ" },
-      { key: "status", label: "สถานะ" },
-    ],
-    rows: [],
-    empty: "อยู่ระหว่างจัดทำใน prototype (อ้างอิงจากระบบจริง)",
-  };
+  const base =
+    SETTINGS[section] ?? {
+      title: SETTINGS_TITLES[section] ?? section,
+      filters: [{ key: "status", allLabel: "สถานะทั้งหมด" }],
+      cta: "เพิ่มข้อมูล",
+      columns: SIMPLE_COLS,
+      rows: [],
+      empty: "อยู่ระหว่างจัดทำใน prototype (อ้างอิงจากระบบจริง)",
+    };
+  // Every settings page shares one generic add/edit form route.
+  return { ...base, createHref: `/kimpack/settings/${section}/new` };
+}
+
+// Seed rows for a settings section (merged with user-added rows in the store).
+export function settingsSeed(section: string): Row[] {
+  return SETTINGS[section]?.rows ?? [];
+}
+export function settingsColumns(section: string): Column[] {
+  return (SETTINGS[section] ?? { columns: SIMPLE_COLS }).columns;
 }
 
 export function getFormConfig(section: string): FormConfig {
@@ -476,6 +647,114 @@ export const priceStructures: PriceStructure[] = [
 
 export const baht = (n: number) => `฿${n.toFixed(2)}`;
 export const groupBase = (g: CostGroup) => g.children.reduce((s, c) => s + c.base, 0);
+
+// ── โครงสร้างราคารวม /price — MOQ-tiered cost assembly (item 2) ───────────────
+// Assembles the 4 net component costs (ค่าพิมพ์ / Web / ทำหลอด / ฝา) per
+// customer×ปี×ไตรมาส into a per-MOQ price. Seed data (prototype) until the four
+// structure forms persist into a shared store — clearly labelled ประมาณการ in UI.
+export const PRICE_MOQ_TIERS = ["5,000", "10,000", "20,000", "25,000"];
+export type PriceComponentKey = "printing" | "web" | "tube" | "cap";
+export const PRICE_COMPONENTS: { key: PriceComponentKey; label: string }[] = [
+  { key: "printing", label: "ค่าพิมพ์สุทธิ" },
+  { key: "web", label: "ค่า Web (สุทธิ)" },
+  { key: "tube", label: "ค่าทำหลอดสุทธิ" },
+  { key: "cap", label: "ค่าฝาสุทธิ" },
+];
+
+export type QuarterCost = {
+  id: string;
+  customer: string;
+  year: string;
+  quarter: string;
+  webIcisPct: number; // ICIS Net Change % applied to the Web component
+  components: Record<PriceComponentKey, number[]>; // net ฿/หลอด, aligned to PRICE_MOQ_TIERS
+  marginPct: number[]; // %กำไร per MOQ
+  wastePct: number[]; // %Variable Waste per MOQ
+};
+
+export const quarterCosts: QuarterCost[] = [
+  {
+    id: "sh-2026-q1", customer: "P&G (ยาสระผม)", year: "2026", quarter: "Q1", webIcisPct: 0,
+    components: {
+      printing: [1.12, 0.98, 0.88, 0.85], web: [3.10, 2.88, 2.74, 2.70],
+      tube: [1.68, 1.54, 1.44, 1.41], cap: [2.08, 1.96, 1.88, 1.86],
+    },
+    marginPct: [18, 15, 12, 12], wastePct: [6, 5, 4, 4],
+  },
+  {
+    id: "sh-2026-q2", customer: "P&G (ยาสระผม)", year: "2026", quarter: "Q2", webIcisPct: 2.0,
+    components: {
+      printing: [1.14, 1.00, 0.90, 0.87], web: [3.18, 2.95, 2.80, 2.76],
+      tube: [1.70, 1.56, 1.46, 1.43], cap: [2.10, 1.98, 1.90, 1.88],
+    },
+    marginPct: [18, 15, 12, 12], wastePct: [6, 5, 4, 4],
+  },
+  {
+    id: "sh-2026-q3", customer: "P&G (ยาสระผม)", year: "2026", quarter: "Q3", webIcisPct: 4.2,
+    components: {
+      printing: [1.16, 1.02, 0.92, 0.89], web: [3.30, 3.06, 2.90, 2.86],
+      tube: [1.73, 1.58, 1.48, 1.45], cap: [2.14, 2.02, 1.94, 1.92],
+    },
+    marginPct: [18, 15, 12, 12], wastePct: [6, 5, 4, 4],
+  },
+  {
+    id: "tp-2026-q2", customer: "P&G (ยาสีฟัน)", year: "2026", quarter: "Q2", webIcisPct: 2.0,
+    components: {
+      printing: [0.98, 0.86, 0.78, 0.75], web: [2.80, 2.60, 2.48, 2.44],
+      tube: [1.58, 1.44, 1.36, 1.33], cap: [1.92, 1.82, 1.75, 1.73],
+    },
+    marginPct: [16, 14, 11, 11], wastePct: [6, 5, 4, 4],
+  },
+];
+
+export const PREV_QUARTER: Record<string, string> = { Q2: "Q1", Q3: "Q2", Q4: "Q3" };
+
+export function findQuarterCost(customer: string, year: string, quarter: string): QuarterCost | undefined {
+  return quarterCosts.find((q) => q.customer === customer && q.year === year && q.quarter === quarter);
+}
+
+export type AssembledTier = {
+  moq: string;
+  printing: number; web: number; tube: number; cap: number;
+  subtotal: number; // net cost ฿/หลอด (4 components, incl. Web ICIS)
+  wastePct: number; marginPct: number;
+  beforeAdjust: number; // ราคาก่อนปรับ ฿/หลอด
+};
+
+// Assemble per-MOQ prices. margin/waste can be overridden (editable on the page).
+export function assembleQuarter(qc: QuarterCost, marginPct?: number[], wastePct?: number[]): AssembledTier[] {
+  return PRICE_MOQ_TIERS.map((moq, i) => {
+    const printing = qc.components.printing[i] ?? 0;
+    const web = (qc.components.web[i] ?? 0) * (1 + (qc.webIcisPct || 0) / 100);
+    const tube = qc.components.tube[i] ?? 0;
+    const cap = qc.components.cap[i] ?? 0;
+    const subtotal = printing + web + tube + cap;
+    const w = (wastePct ?? qc.wastePct)[i] ?? 0;
+    const m = (marginPct ?? qc.marginPct)[i] ?? 0;
+    const beforeAdjust = subtotal * (1 + w / 100) * (1 + m / 100);
+    return { moq, printing, web, tube, cap, subtotal, wastePct: w, marginPct: m, beforeAdjust };
+  });
+}
+
+// Same customer/year, previous quarter — for the QoQ comparison column.
+export function prevQuarterAssembled(qc: QuarterCost): AssembledTier[] | null {
+  const pq = PREV_QUARTER[qc.quarter];
+  if (!pq) return null;
+  const prev = findQuarterCost(qc.customer, qc.year, pq);
+  return prev ? assembleQuarter(prev) : null;
+}
+
+// BR-C2 / C5 — price-adjustment overlay + history, keyed by quarterCost id.
+// The overlay (ICIS + ± per component) sits ON TOP of the assembled cost at a
+// reference MOQ, never mutating the base (non-destructive snapshots).
+export const qAdjustmentSeed: Record<string, AdjustmentEntry[]> = {
+  "sh-2026-q2": [
+    { id: "qa1", month: "พ.ค. 2026", by: "คุณมะปราง", icis: 0, adj: { printing: -3 }, note: "ลด Printing ชั่วคราว" },
+  ],
+  "sh-2026-q3": [
+    { id: "qa2", month: "ก.ค. 2026", by: "คุณมะปราง", icis: 2, adj: {}, note: "ICIS เพิ่มระหว่างไตรมาส" },
+  ],
+};
 
 // BR-C5 — adjustment history per price structure (overlay snapshots, non-destructive)
 export type AdjustmentEntry = {
@@ -899,8 +1178,15 @@ export function computeExport(input: ExportInput): ExportBreakdown {
 
 export const exportCustomers = capCustomers;
 
-// Tube Add-on items (การตั้ง Add-on หน้าโครงสร้างหลอด) — charged ฿/Tube, from the real app
-export const TUBE_ADDONS = ["Top Seal", "Cap Closed", "ค่าใช้ Microscope", "ค่า End seal", "ค่า AA"];
+// Tube Add-on items (การตั้ง Add-on หน้าโครงสร้างหลอด) — charged ฿/Tube, from the real app.
+// "ค่าสี" (color cost) feeds ค่าทำหลอดสุทธิ alongside the other add-ons (see tubeNetPerTube).
+export const TUBE_ADDONS = ["Top Seal", "Cap Closed", "ค่าใช้ Microscope", "ค่า End seal", "ค่า AA", "ค่าสี"];
+
+// Printing Add-on items (การตั้ง Add-on หน้าข้อมูลการพิมพ์) — each stores ฿/หลอด
+// (not just มี/ไม่มี). Silver Ink / Primer-Coating / Others extend the real app's set.
+export const PRINTING_ADDONS = [
+  "Slikscreen", "Cold stamp", "Hot stamp", "Hologram", "Silver Ink", "Primer/Coating", "Others",
+];
 
 // ── Phase 3 · Module F — Quotation output (general customers only · BRU-9) ────
 // Static content transcribed from Kim Pack's official quotation template

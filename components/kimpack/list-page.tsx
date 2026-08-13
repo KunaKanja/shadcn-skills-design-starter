@@ -5,8 +5,14 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, Printer } from "lucide-react";
 
+import type { ReactNode } from "react";
+
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+} from "@/components/ui/dialog";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import {
   Select,
@@ -23,12 +29,38 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { ListConfig } from "./config";
+import type { ListConfig, Row } from "./config";
 import { RowMenu } from "./row-menu";
 
 const ALL = "__all__";
 
-export function KimpackListPage({ config }: { config: ListConfig }) {
+// Build query params for edit/copy from every column value on the row, plus the
+// row index — so dedicated forms (incl. the generic settings form) can prefill
+// any field and update the exact row in place.
+function rowParams(cols: { key: string }[], r: Row, idx: number, mode: "edit" | "copy"): string {
+  const p = new URLSearchParams({ [mode]: "1", idx: String(idx) });
+  for (const c of cols) p.set(c.key, String(r[c.key] ?? ""));
+  // legacy keys some forms read directly
+  for (const k of ["name", "customer", "type", "year", "quarter", "volume"]) {
+    if (r[k] != null && !p.has(k)) p.set(k, String(r[k]));
+  }
+  // store-backed rows carry a record id → forms restore the full draft by id
+  if (r._recId != null) p.set("id", String(r._recId));
+  return p.toString();
+}
+
+export function KimpackListPage({
+  config,
+  liveRows,
+  onDelete,
+  detail,
+}: {
+  config: ListConfig;
+  // array (settings) or per-tab resolver (structure lists); overrides config.rows + enables real delete
+  liveRows?: Row[] | ((tab: number) => Row[]);
+  onDelete?: (idx: number, tab: number) => void;
+  detail?: (row: Row) => ReactNode; // when provided, clicking the name cell opens a read-only modal
+}) {
   // BR-G2: context (client/year/quarter) arrives via query — read client-side
   // (server-side searchParams is disallowed under `output: export`).
   const sp = useSearchParams();
@@ -43,6 +75,7 @@ export function KimpackListPage({ config }: { config: ListConfig }) {
 
   const [tab, setTab] = useState(0);
   const [selected, setSelected] = useState<Record<string, string>>(initialFilters);
+  const [detailRow, setDetailRow] = useState<Row | null>(null);
   // Prototype delete — mock rows aren't persisted, so removal hides the row in-session.
   const [hidden, setHidden] = useState<Set<number>>(() => new Set());
 
@@ -52,7 +85,10 @@ export function KimpackListPage({ config }: { config: ListConfig }) {
   const cta = view.cta ?? config.cta;
   const createHref = view.createHref ?? config.createHref;
   const emptyText = view.empty ?? config.empty;
-  const rows = useMemo(() => view.rows ?? config.rows ?? [], [view.rows, config.rows]);
+  const rows = useMemo(() => {
+    const lr = typeof liveRows === "function" ? liveRows(tab) : liveRows;
+    return lr ?? view.rows ?? config.rows ?? [];
+  }, [liveRows, tab, view.rows, config.rows]);
 
   // unique, non-empty options per filter key, derived from the data
   const optionsByKey = useMemo(() => {
@@ -177,38 +213,24 @@ export function KimpackListPage({ config }: { config: ListConfig }) {
                         c.key === "name" && "font-medium",
                       )}
                     >
-                      {r[c.key] ?? "-"}
+                      {detail && c.key === "name" ? (
+                        <button
+                          type="button"
+                          onClick={() => setDetailRow(r)}
+                          className="rounded-sm text-left underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          {r[c.key] ?? "-"}
+                        </button>
+                      ) : (
+                        r[c.key] ?? "-"
+                      )}
                     </TableCell>
                   ))}
                   <TableCell className="text-right">
                     <RowMenu
-                      editHref={
-                        createHref
-                          ? `${createHref}?${new URLSearchParams({
-                              edit: "1",
-                              name: String(r.name ?? ""),
-                              customer: String(r.customer ?? ""),
-                              type: String(r.type ?? ""),
-                              year: String(r.year ?? ""),
-                              quarter: String(r.quarter ?? ""),
-                              volume: String(r.volume ?? ""),
-                            }).toString()}`
-                          : undefined
-                      }
-                      copyHref={
-                        createHref
-                          ? `${createHref}?${new URLSearchParams({
-                              copy: "1",
-                              name: String(r.name ?? ""),
-                              customer: String(r.customer ?? ""),
-                              type: String(r.type ?? ""),
-                              year: String(r.year ?? ""),
-                              quarter: String(r.quarter ?? ""),
-                              volume: String(r.volume ?? ""),
-                            }).toString()}`
-                          : undefined
-                      }
-                      onDelete={() => setHidden((prev) => new Set(prev).add(idx))}
+                      editHref={createHref ? `${createHref}?${rowParams(cols, r, idx, "edit")}` : undefined}
+                      copyHref={createHref ? `${createHref}?${rowParams(cols, r, idx, "copy")}` : undefined}
+                      onDelete={onDelete ? () => onDelete(idx, tab) : () => setHidden((prev) => new Set(prev).add(idx))}
                       extra={
                         config.quotable ? (
                           // BRU-9 — quotation document is for general customers only
@@ -261,6 +283,14 @@ export function KimpackListPage({ config }: { config: ListConfig }) {
           </Button>
         </div>
       </div>
+
+      {detail && (
+        <Dialog open={!!detailRow} onOpenChange={(o) => !o && setDetailRow(null)}>
+          <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+            {detailRow && detail(detailRow)}
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }
