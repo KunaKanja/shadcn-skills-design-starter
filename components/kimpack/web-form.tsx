@@ -11,6 +11,7 @@ import {
   getSettingsBlobServer,
   subscribeSettings,
   settingNames,
+  parseVarOptions,
   getStructRecord,
   saveStructRecord,
   updateStructRecord,
@@ -127,6 +128,20 @@ export function KimpackWebForm() {
     const n = settingNames(blob["laminate"] ?? settingsSeed("laminate"));
     return n.length ? n : LAMINATE_WEB_FALLBACK;
   }, [blob]);
+  // Web variable options from master data (ตัวแปร Web, item 6) — falls back to
+  // the built-in list when a variable has no active options yet.
+  const webVars = useMemo(() => blob["web-parameters"] ?? settingsSeed("web-parameters"), [blob]);
+  const webVarOpts = useMemo(() => {
+    return (name: string, fallback: string[]) => {
+      const row = webVars.find((r) => String(r.name) === name);
+      const opts = parseVarOptions(row)
+        .filter((o) => String(o.status ?? "เปิดใช้งาน") !== "ปิดใช้งาน")
+        .map((o) => o.name)
+        .filter(Boolean);
+      return opts.length ? opts : fallback;
+    };
+  }, [webVars]);
+
   const diaRows = useMemo(() => blob["diameter"] ?? settingsSeed("diameter"), [blob]);
   const diaOpts = useMemo(() => settingNames(diaRows), [diaRows]);
   const diaWidth = useMemo(
@@ -229,18 +244,18 @@ export function KimpackWebForm() {
 
               <p className="mb-2 text-sm font-medium">Group 1</p>
               <div className="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-3">
-                <SelField label="Layers 1" options={LAYERS1} value={s.layer1} onChange={(v) => patchSpec(li, si, { layer1: v })} />
-                <SelField label="Layers 2" options={LAYERS2} value={s.layer2} onChange={(v) => patchSpec(li, si, { layer2: v })} />
-                <SelField label="Layers 3" options={LAYERS3} value={s.layer3} onChange={(v) => patchSpec(li, si, { layer3: v })} />
+                <SelField label="Layers 1" options={webVarOpts("Layers 1", LAYERS1)} value={s.layer1} onChange={(v) => patchSpec(li, si, { layer1: v })} />
+                <SelField label="Layers 2" options={webVarOpts("Layers 2", LAYERS2)} value={s.layer2} onChange={(v) => patchSpec(li, si, { layer2: v })} />
+                <SelField label="Layers 3" options={webVarOpts("Layers 3", LAYERS3)} value={s.layer3} onChange={(v) => patchSpec(li, si, { layer3: v })} />
                 <TxtField label="Layers %" value={s.layersPct} onChange={(v) => patchSpec(li, si, { layersPct: v })} />
-                <SelField label="Total Thickness" options={THICKNESS} value={s.thickness} onChange={(v) => patchSpec(li, si, { thickness: v })} />
+                <SelField label="Total Thickness" options={webVarOpts("Total Thickness", THICKNESS)} value={s.thickness} onChange={(v) => patchSpec(li, si, { thickness: v })} />
               </div>
 
               <p className="mb-2 mt-5 text-sm font-medium">Group 2</p>
               <div className="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-3">
                 <TxtField label="Color 1" value={s.color1} onChange={(v) => patchSpec(li, si, { color1: v })} />
-                <SelField label="Color 2" options={COLOR2} value={s.color2} onChange={(v) => patchSpec(li, si, { color2: v })} />
-                <SelField label="Color 3" options={COLOR3} value={s.color3} onChange={(v) => patchSpec(li, si, { color3: v })} />
+                <SelField label="Color 2" options={webVarOpts("Color 2", COLOR2)} value={s.color2} onChange={(v) => patchSpec(li, si, { color2: v })} />
+                <SelField label="Color 3" options={webVarOpts("Color 3", COLOR3)} value={s.color3} onChange={(v) => patchSpec(li, si, { color3: v })} />
                 <TxtField label="Color %" value={s.colorPct} onChange={(v) => patchSpec(li, si, { colorPct: v })} />
               </div>
 

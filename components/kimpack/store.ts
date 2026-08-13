@@ -2,7 +2,7 @@
 // Real backend lands in the dev phase; this makes the save → list loop work.
 
 import type { Row, QuarterCost } from "./config";
-import { settingsSeed, structSeed, PRICE_MOQ_TIERS } from "./config";
+import { settingsSeed, structSeed, PRICE_MOQ_TIERS, SETTINGS_SECTIONS } from "./config";
 
 export type CapTier = { moq: string; price: number; net: number };
 // Full form draft so copy/edit can restore every block exactly.
@@ -571,6 +571,41 @@ export function settingNames(rows: Row[]): string[] {
     .filter(Boolean);
 }
 
+// ── Variable options (item 5) — a "ตัวเลือก" variable row carries a sub-table of
+// options, stored JSON-encoded on row.options (Row cells are string|number, so
+// an array can't live there directly). units is derived from the option count.
+export type VarOption = { name: string; value?: string; status: string };
+
+export function parseVarOptions(row: Row | undefined): VarOption[] {
+  const raw = row?.options;
+  if (typeof raw !== "string" || !raw) return [];
+  try {
+    const arr = JSON.parse(raw) as VarOption[];
+    return Array.isArray(arr) ? arr.filter((o) => o && typeof o.name === "string") : [];
+  } catch {
+    return [];
+  }
+}
+export function encodeVarOptions(opts: VarOption[]): string {
+  return JSON.stringify(opts);
+}
+
+// Full option objects of a named variable within a section (active only).
+export function getVarOptions(section: string, name: string): VarOption[] {
+  const row = getSettingRows(section).find((r) => String(r.name) === name);
+  return parseVarOptions(row).filter((o) => String(o.status ?? "เปิดใช้งาน") !== "ปิดใช้งาน");
+}
+// Active option names of a variable — drop-in for form dropdowns (items 12–14).
+// Searches the given section, or every settings section when omitted.
+export function getOptions(name: string, section?: string): string[] {
+  const sections = section ? [section] : SETTINGS_SECTIONS;
+  for (const s of sections) {
+    const opts = getVarOptions(s, name);
+    if (opts.length) return opts.map((o) => o.name).filter(Boolean);
+  }
+  return [];
+}
+
 // ── Structure records (printing/web/tube + add-on/waste) — item 1 ─────────────
 // Persist form saves so list → refresh → edit/delete works. One slot per list
 // tab; each record carries its display row + a full form draft (edit/copy).
@@ -674,6 +709,14 @@ function widthOf(diaName: unknown): number {
   return r ? num(r.width) : 0;
 }
 
+// Investment ฿/หลอด (PMT-amortised) for a customer×ปี×ไตรมาส — summed across
+// matching investment records, 0 when none (item 4).
+export function getInvestmentPerUnit(customer: string, year: string, quarter: string): number {
+  return loadInvestmentRecords()
+    .filter((r) => r.customer === customer && String(r.year) === String(year) && qDigit(r.quarter) === qDigit(quarter))
+    .reduce((s, r) => s + (Number(r.perUnit) || 0), 0);
+}
+
 export function buildQuarterCost(customer: string, year: string, quarter: string): QuarterCost | null {
   const ctx = { customer, year, quarter };
   const pr = findStructRecords("printing", ctx)[0]?.draft as { blocks?: { tiers?: PrintTier[] }[] } | undefined;
@@ -702,6 +745,7 @@ export function buildQuarterCost(customer: string, year: string, quarter: string
   const tubeBase = tRow ? num(tRow.shoulderCost) + num(tRow.wasteComponent) + num(tRow.wasteForming) + num(tRow.expense) : 0;
   const tubeNet = tubeBase + addonSum(ta);
   const capTiers = caps[0]?.tiers;
+  const invPerUnit = getInvestmentPerUnit(customer, year, quarter); // item 4
 
   const printBlockTiers = pr?.blocks?.[0]?.tiers;
   const printing: number[] = [], web: number[] = [], tube: number[] = [], cap: number[] = [];
@@ -712,8 +756,8 @@ export function buildQuarterCost(customer: string, year: string, quarter: string
     printing.push((printPerTube + pAddon) * (1 + setupWaste / 100));
     web.push(webPerTube);
     tube.push(tubeNet);
-    // cap tier net already folds in Laser + Hot Stamp + waste; Investment (item 4) added later.
-    cap.push(tierValue(capTiers, target, (t) => Number(t.net) || 0));
+    // ค่าฝาสุทธิ = (ราคาฝา + Laser + Hot Stamp) × (1+waste) [in tier.net] + Investment ฿/หลอด (item 4).
+    cap.push((tierValue(capTiers, target, (t) => Number(t.net) || 0)) + invPerUnit);
   }
   return {
     id: `real-${customer}-${year}-${quarter}`,

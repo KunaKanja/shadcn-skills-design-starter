@@ -39,7 +39,7 @@ import {
   type PriceComponentKey,
   type Row,
 } from "./config";
-import { buildQuarterCost } from "./store";
+import { buildQuarterCost, getInvestmentPerUnit } from "./store";
 
 const setAt = (arr: number[], i: number, v: string) =>
   arr.map((x, j) => (j === i ? (v === "" ? 0 : Number(v) || 0) : x));
@@ -69,6 +69,11 @@ function PriceDetail({ row }: { row: Row }) {
   const struct = priceStructures.find(
     (s) => s.customer === customer && s.year === year && s.quarter === quarter,
   );
+  // Investment ฿/หลอด folded into cap (item 4) — shown as its own sub-line.
+  // On the real (built) path the cap column already includes it, so structure
+  // leaves scale to (cap − investment); on the seed path cap excludes it.
+  const invPerUnit = getInvestmentPerUnit(customer, year, quarter);
+  const fromReal = !isSeed;
 
   const [openMoq, setOpenMoq] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -191,7 +196,9 @@ function PriceDetail({ row }: { row: Row }) {
                             <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
                               {PRICE_COMPONENTS.map((comp) => {
                                 const compVal = Number(r[comp.key] ?? 0);
-                                const lines = subLines(comp.key, compVal);
+                                // cap already includes Investment on the built path — scale structure leaves to the rest.
+                                const scaleVal = comp.key === "cap" && fromReal ? compVal - invPerUnit : compVal;
+                                const lines = subLines(comp.key, scaleVal);
                                 return (
                                   <div key={comp.key} className="rounded-lg border bg-card p-3">
                                     <div className="mb-2 flex items-center justify-between gap-2">
@@ -209,9 +216,9 @@ function PriceDetail({ row }: { row: Row }) {
                                           </li>
                                         ))}
                                         {comp.key === "cap" && (
-                                          <li className="flex items-center justify-between gap-2 text-xs text-muted-foreground/70">
-                                            <span>Investment</span>
-                                            <span className="tabular-nums">฿0.00 · ข้อ 4</span>
+                                          <li className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                                            <span>Investment{!built && " (ประมาณการ)"}</span>
+                                            <span className="tabular-nums">{built ? baht(invPerUnit) : "—"}</span>
                                           </li>
                                         )}
                                       </ul>
@@ -231,7 +238,7 @@ function PriceDetail({ row }: { row: Row }) {
           </div>
           <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
             <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-            ราคาก่อนปรับ = รวมต้นทุน × (1 + Waste%) × (1 + กำไร%) · ค่า Web รวม ICIS แล้ว · QoQ เทียบราคาก่อนปรับกับไตรมาสก่อนหน้า · กด MOQ เพื่อแตก sub-line{struct ? " (สัดส่วนจากโครงสร้างราคา Module C)" : " — ยังไม่มีโครงสร้างราคาสำหรับไตรมาสนี้"} · Investment ใต้ค่าฝารวมในข้อ 4
+            ราคาก่อนปรับ = รวมต้นทุน × (1 + Waste%) × (1 + กำไร%) · ค่า Web รวม ICIS แล้ว · QoQ เทียบราคาก่อนปรับกับไตรมาสก่อนหน้า · กด MOQ เพื่อแตก sub-line{struct ? " (สัดส่วนจากโครงสร้างราคา Module C)" : " — ยังไม่มีโครงสร้างราคาสำหรับไตรมาสนี้"} · ค่าฝาสุทธิรวม Investment (PMT amortised) แล้ว
           </p>
         </>
       )}

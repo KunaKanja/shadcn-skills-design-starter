@@ -237,6 +237,12 @@ const SIMPLE_COLS: Column[] = [
   { key: "status", label: "สถานะ" },
 ];
 
+// Seed the option sub-table of a "ตัวเลือก" variable (item 5) — JSON-encoded on
+// row.options; the settings form + getOptions() decode it. units = option count.
+const optionSeed = (...names: string[]): string =>
+  JSON.stringify(names.map((n) => ({ name: n, status: "เปิดใช้งาน" })));
+const YESNO = ["มี", "ไม่มี"];
+
 const SETTINGS: Record<string, ListConfig> = {
   "printing-parameters": {
     title: "ตัวแปรข้อมูลการพิมพ์",
@@ -251,15 +257,15 @@ const SETTINGS: Record<string, ListConfig> = {
     ],
     rows: [
       { name: "จำนวนสี", kind: "ป้อนข้อความ", units: 0, status: "เปิดใช้งาน" },
-      { name: "ประเภทการพิมพ์", kind: "ตัวเลือก", units: 6, status: "เปิดใช้งาน" },
-      { name: "เคลือบเงา", kind: "ตัวเลือก", units: 8, status: "เปิดใช้งาน" },
-      { name: "Slikscreen", kind: "ตัวเลือก", units: 2, status: "เปิดใช้งาน" },
-      { name: "Cold stamp", kind: "ตัวเลือก", units: 2, status: "เปิดใช้งาน" },
-      { name: "Hot stamp", kind: "ตัวเลือก", units: 2, status: "เปิดใช้งาน" },
-      { name: "Hologram", kind: "ตัวเลือก", units: 2, status: "เปิดใช้งาน" },
-      { name: "Add-ons", kind: "ตัวเลือก", units: 2, status: "เปิดใช้งาน" },
+      { name: "ประเภทการพิมพ์", kind: "ตัวเลือก", units: 6, status: "เปิดใช้งาน", options: optionSeed("Offset", "Silkscreen", "Digital", "Gravure", "Flexo", "Letterpress") },
+      { name: "เคลือบเงา", kind: "ตัวเลือก", units: 4, status: "เปิดใช้งาน", options: optionSeed("Matte", "Gloss", "Soft touch", "Spot UV") },
+      { name: "Slikscreen", kind: "ตัวเลือก", units: 2, status: "เปิดใช้งาน", options: optionSeed(...YESNO) },
+      { name: "Cold stamp", kind: "ตัวเลือก", units: 2, status: "เปิดใช้งาน", options: optionSeed(...YESNO) },
+      { name: "Hot stamp", kind: "ตัวเลือก", units: 2, status: "เปิดใช้งาน", options: optionSeed(...YESNO) },
+      { name: "Hologram", kind: "ตัวเลือก", units: 2, status: "เปิดใช้งาน", options: optionSeed(...YESNO) },
+      { name: "Add-ons", kind: "ตัวเลือก", units: 2, status: "เปิดใช้งาน", options: optionSeed(...YESNO) },
       { name: "Test1", kind: "ป้อนข้อความ", units: 1, status: "เปิดใช้งาน" },
-      { name: "MOQ Test-UAT", kind: "ตัวเลือก", units: 3, status: "เปิดใช้งาน" },
+      { name: "MOQ Test-UAT", kind: "ตัวเลือก", units: 3, status: "เปิดใช้งาน", options: optionSeed("5,000", "10,000", "20,000") },
     ],
   },
   customers: {
@@ -297,9 +303,18 @@ const SETTINGS: Record<string, ListConfig> = {
     filters: [{ key: "status", allLabel: "สถานะทั้งหมด" }],
     cta: "เพิ่มตัวแปร",
     columns: VAR_COLS,
+    // Full Web variable set (item 6) — Layers/Thickness options mirror web-form's
+    // real lists; Color 1 + full Color option lists are refined in item 13.
     rows: [
       { name: "Laminate", kind: "ตัวเลือก", units: 5, status: "เปิดใช้งาน" },
-      { name: "ความหนา", kind: "ป้อนข้อความ", units: 0, status: "เปิดใช้งาน" },
+      { name: "Layers 1", kind: "ตัวเลือก", units: 8, status: "เปิดใช้งาน", options: optionSeed("LLDPE", "LLDPE-HDPE", "MLLDPE", "MLLDPE-HDPE", "MLLDPE-HDPE-EXP", "Transparent-HDPE", "MPET", "PET") },
+      { name: "Layers 2", kind: "ตัวเลือก", units: 6, status: "เปิดใช้งาน", options: optionSeed("Non EVOH", "EVOH 5 mc.", "EVOH 8 mc.", "EVOH 15 mc.", "EVOH 20 mc.", "EVOH 25 mc.") },
+      { name: "Layers 3", kind: "ตัวเลือก", units: 1, status: "เปิดใช้งาน", options: optionSeed("PCR") },
+      { name: "Total Thickness", kind: "ตัวเลือก", units: 17, status: "เปิดใช้งาน", options: optionSeed("200/12", "250/12", "302/12", "350/12", "285/20", "175", "210", "220", "240", "250", "280", "300", "340", "350", "380", "400", "420") },
+      { name: "Color 1", kind: "ป้อนข้อความ", units: 0, status: "เปิดใช้งาน" },
+      { name: "Color 2", kind: "ตัวเลือก", units: 1, status: "เปิดใช้งาน", options: optionSeed("Recycle") },
+      { name: "Color 3", kind: "ตัวเลือก", units: 1, status: "เปิดใช้งาน", options: optionSeed("PCR") },
+      { name: "Color %", kind: "ป้อนข้อความ", units: 0, status: "เปิดใช้งาน" },
       { name: "Web Add-on", kind: "ตัวเลือก", units: 3, status: "เปิดใช้งาน" },
     ],
   },
@@ -308,9 +323,12 @@ const SETTINGS: Record<string, ListConfig> = {
     filters: [{ key: "status", allLabel: "สถานะทั้งหมด" }],
     cta: "เพิ่มตัวแปร",
     columns: VAR_COLS,
+    // Structural tube variables (item 7) — Shoulder/Neck types; add-on rows kept.
     rows: [
-      { name: "Top Seal", kind: "ตัวเลือก", units: 2, status: "เปิดใช้งาน" },
-      { name: "Cap Closed", kind: "ตัวเลือก", units: 2, status: "เปิดใช้งาน" },
+      { name: "ชนิดไหล่", kind: "ตัวเลือก", units: 3, status: "เปิดใช้งาน", options: optionSeed("standard", "oval", "flat") },
+      { name: "ชนิดคอหลอด", kind: "ตัวเลือก", units: 2, status: "เปิดใช้งาน", options: optionSeed("white", "red") },
+      { name: "Top Seal", kind: "ตัวเลือก", units: 2, status: "เปิดใช้งาน", options: optionSeed(...YESNO) },
+      { name: "Cap Closed", kind: "ตัวเลือก", units: 2, status: "เปิดใช้งาน", options: optionSeed(...YESNO) },
       { name: "ค่า End seal", kind: "ป้อนข้อความ", units: 0, status: "เปิดใช้งาน" },
     ],
   },
@@ -319,8 +337,19 @@ const SETTINGS: Record<string, ListConfig> = {
     filters: [{ key: "status", allLabel: "สถานะทั้งหมด" }],
     cta: "เพิ่มตัวแปร",
     columns: VAR_COLS,
+    // Full cap spec set (item 8) — 9 fields moved out of capSuppliers dies; option
+    // lists mirror cap-form's SPEC_FIELDS (a superset of the dies' values). รหัสฝา
+    // + ซัพพลายเออร์ mirror the capSuppliers catalog (SKUs / supplier names).
     rows: [
-      { name: "ชนิดฝา", kind: "ตัวเลือก", units: 8, status: "เปิดใช้งาน" },
+      { name: "รหัสฝา", kind: "ตัวเลือก", units: 9, status: "เปิดใช้งาน", options: optionSeed("AM-FT28-WH", "AM-DT35-CL", "TC-FT28-STD", "TC-SC22-BLK", "SP-FT35-WH", "ZJ-SC28-WH", "ZJ-NZ15", "KP-FT28-WH", "KP-SC22-PCR") },
+      { name: "ประเภทฝา", kind: "ตัวเลือก", units: 5, status: "เปิดใช้งาน", options: optionSeed("Flip-top", "Screw", "Small screw cap", "Disc-top", "Nozzle") },
+      { name: "ซัพพลายเออร์", kind: "ตัวเลือก", units: 6, status: "เปิดใช้งาน", options: optionSeed("P&G ดีลตรง (Amcor)", "P&G ดีลตรง (Berry)", "ไทยแคป", "สยามพลาสติก", "Zhejiang Cap Co.", "ผลิตเอง — Kim Pack") },
+      { name: "รูปทรง", kind: "ตัวเลือก", units: 3, status: "เปิดใช้งาน", options: optionSeed("กลม", "วงรี", "เหลี่ยม") },
+      { name: "สี", kind: "ตัวเลือก", units: 5, status: "เปิดใช้งาน", options: optionSeed("ขาว", "ดำ", "ใส", "ไม้", "ตามสั่ง") },
+      { name: "% ปริมาณสี", kind: "ตัวเลือก", units: 4, status: "เปิดใช้งาน", options: optionSeed("2%", "3%", "4.5%", "5%") },
+      { name: "พื้นผิว", kind: "ตัวเลือก", units: 3, status: "เปิดใช้งาน", options: optionSeed("Gloss", "Matte", "Soft touch") },
+      { name: "วัสดุ", kind: "ตัวเลือก", units: 4, status: "เปิดใช้งาน", options: optionSeed("PP", "HDPE", "BioPP", "PCR") },
+      { name: "ขนาด orifice", kind: "ตัวเลือก", units: 3, status: "เปิดใช้งาน", options: optionSeed("1.5", "2.0", "2.5") },
       { name: "Rebate", kind: "ป้อนข้อความ", units: 0, status: "เปิดใช้งาน" },
       { name: "Cap Waste", kind: "ป้อนข้อความ", units: 0, status: "เปิดใช้งาน" },
     ],

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, Lock, Plus, RotateCcw, Sparkles, Trash2 } from "lucide-react";
@@ -24,15 +24,30 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { capSuppliers, capCustomers, baht, type CapSupplier, type CapDie } from "./config";
+import { capSuppliers, capCustomers, baht, settingsSeed, type CapSupplier, type CapDie } from "./config";
 import {
   saveCapRecord,
   updateCapRecord,
   getCapRecord,
   newCapId,
   timestampNow,
+  getSettingsBlobSnapshot,
+  getSettingsBlobServer,
+  subscribeSettings,
+  parseVarOptions,
   type CapRecord,
 } from "./store";
+
+// SPEC_FIELDS key → ตัวแปรฝา master-data variable name (item 8).
+const SPEC_VAR_NAME: Record<string, string> = {
+  capType: "ประเภทฝา",
+  shape: "รูปทรง",
+  color: "สี",
+  colorDosage: "% ปริมาณสี",
+  surface: "พื้นผิว",
+  material: "วัสดุ",
+  orifice: "ขนาด orifice",
+};
 
 type Sourcing = "self" | "kim" | "client";
 const MODE_LABEL: Record<Sourcing, string> = {
@@ -175,8 +190,9 @@ function Field({ label, type, options, value, onChange, optional }: {
   );
 }
 
-function CapBlock({ block, index, canRemove, customer, onPatch, onRemove }: {
+function CapBlock({ block, index, canRemove, customer, specOptionsFor, onPatch, onRemove }: {
   block: Block; index: number; canRemove: boolean; customer: string;
+  specOptionsFor: (key: string, fallback?: string[]) => string[] | undefined;
   onPatch: (patch: Partial<Block>) => void; onRemove: () => void;
 }) {
   const imp = isImport(block);
@@ -313,7 +329,7 @@ function CapBlock({ block, index, canRemove, customer, onPatch, onRemove }: {
             key={f.key}
             label={f.label}
             type={f.type}
-            options={f.options}
+            options={specOptionsFor(f.key, f.options)}
             optional={f.label.includes("Optional")}
             value={block.spec[f.key] ?? ""}
             onChange={(v) => patchSpec(f.key, v)}
@@ -425,6 +441,21 @@ export function KimpackCapForm() {
   );
   const [saved, setSaved] = useState(false);
 
+  // Spec dropdowns pull option lists from ตัวแปรฝา master data (item 8), falling
+  // back to the built-in SPEC_FIELDS options when a variable has no active option.
+  const blob = useSyncExternalStore(subscribeSettings, getSettingsBlobSnapshot, getSettingsBlobServer);
+  const capVars = useMemo(() => blob["cap-parameters"] ?? settingsSeed("cap-parameters"), [blob]);
+  const specOptionsFor = useMemo(() => (key: string, fallback?: string[]) => {
+    const varName = SPEC_VAR_NAME[key];
+    if (!varName) return fallback;
+    const row = capVars.find((r) => String(r.name) === varName);
+    const opts = parseVarOptions(row)
+      .filter((o) => String(o.status ?? "เปิดใช้งาน") !== "ปิดใช้งาน")
+      .map((o) => o.name)
+      .filter(Boolean);
+    return opts.length ? opts : fallback;
+  }, [capVars]);
+
   const effCustomer = hasCtx ? (ctx.customer ?? "") : customer;
 
   const patchBlock = (i: number, patch: Partial<Block>) => setBlocks((arr) => arr.map((b, idx) => (idx === i ? { ...b, ...patch } : b)));
@@ -515,6 +546,7 @@ export function KimpackCapForm() {
           index={i}
           canRemove={blocks.length > 1}
           customer={effCustomer}
+          specOptionsFor={specOptionsFor}
           onPatch={(patch) => patchBlock(i, patch)}
           onRemove={() => setBlocks((arr) => arr.filter((_, idx) => idx !== i))}
         />

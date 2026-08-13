@@ -11,6 +11,7 @@ import {
   getSettingsBlobServer,
   subscribeSettings,
   settingNames,
+  parseVarOptions,
   getStructRecord,
   saveStructRecord,
   updateStructRecord,
@@ -34,8 +35,9 @@ const CUSTOMERS = ["P&G (ยาสีฟัน)", "P&G (ยาสระผม)",
 const YEARS = ["2026", "2027", "2028", "2029", "2030", "2031"];
 const QUARTERS = ["Q1", "Q2", "Q3", "Q4"];
 // Dynamic in the real app (settings-driven) — sensible defaults for the prototype.
-const SHOULDER = ["Compression", "Injection", "Spin welding"];
-const NECK = ["Compression", "Injection", "In-line"];
+// Fallbacks only — real values come from ตัวแปรหลอด master data (item 7/12).
+const SHOULDER = ["standard", "oval", "flat"];
+const NECK = ["white", "red"];
 // Fallback used only when the "ตั้งค่า Diameter" settings page has no active rows.
 const DIAMETERS_FALLBACK = ["ø13", "ø19", "ø22", "ø25", "ø28", "ø30", "ø35", "ø40", "ø50"];
 
@@ -100,6 +102,18 @@ export function KimpackTubeForm() {
     const n = settingNames(blob["diameter"] ?? settingsSeed("diameter"));
     return n.length ? n : DIAMETERS_FALLBACK;
   }, [blob]);
+  // Shoulder/Neck options from ตัวแปรหลอด master data (item 7), fallback to const.
+  const tubeVars = useMemo(() => blob["tube-parameters"] ?? settingsSeed("tube-parameters"), [blob]);
+  const tubeVarOpts = useMemo(() => {
+    return (name: string, fallback: string[]) => {
+      const row = tubeVars.find((r) => String(r.name) === name);
+      const opts = parseVarOptions(row)
+        .filter((o) => String(o.status ?? "เปิดใช้งาน") !== "ปิดใช้งาน")
+        .map((o) => o.name)
+        .filter(Boolean);
+      return opts.length ? opts : fallback;
+    };
+  }, [tubeVars]);
 
   const recId = sp.get("id") ?? undefined;
   const rec = recId ? getStructRecord("tube", recId) : undefined;
@@ -163,8 +177,8 @@ export function KimpackTubeForm() {
           <div className="rounded-lg border bg-muted/20 p-5">
             <div className="mb-4 flex items-start justify-between gap-3">
               <div className="grid flex-1 grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2">
-                <SelField label="ประเภท Shoulder" required options={SHOULDER} value={panel.shoulder} onChange={(v) => patchPanel(pi, { shoulder: v })} />
-                <SelField label="ประเภทต่อคอ" required options={NECK} value={panel.neck} onChange={(v) => patchPanel(pi, { neck: v })} />
+                <SelField label="ประเภท Shoulder" required options={tubeVarOpts("ชนิดไหล่", SHOULDER)} value={panel.shoulder} onChange={(v) => patchPanel(pi, { shoulder: v })} />
+                <SelField label="ประเภทต่อคอ" required options={tubeVarOpts("ชนิดคอหลอด", NECK)} value={panel.neck} onChange={(v) => patchPanel(pi, { neck: v })} />
               </div>
               {panels.length > 1 && (
                 <Button variant="ghost" size="icon" aria-label="ลบการคิดค่าหลอด" onClick={() => setPanels((arr) => arr.filter((_, i) => i !== pi))}>
